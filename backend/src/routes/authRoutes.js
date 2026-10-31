@@ -1,0 +1,1 @@
+router.post('/register-student', domainCheck, authController.registerStudent);
