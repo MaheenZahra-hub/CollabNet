@@ -1,4 +1,4 @@
-# CollabNet Update 14/08/26
+# CollabNet Update
 
 Collaborators:
 - Maheen Zahra
