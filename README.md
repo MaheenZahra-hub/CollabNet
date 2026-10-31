@@ -3,7 +3,6 @@
 Collaborators:
 - Maheen Zahra
 - Meerab Nadeem
-- Sana Riasat
 - Roya Haroon
 
 CollabNet: Intelligent Student Collaboration & Opportunity Platform
