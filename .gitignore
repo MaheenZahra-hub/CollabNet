@@ -30,4 +30,5 @@ Thumbs.db
 
 # Firebase Credentials (security safeguard)
 *serviceAccountKey*.json
+backend/src/config/serviceAccountKey.json
 *firebase-adminsdk*.json
