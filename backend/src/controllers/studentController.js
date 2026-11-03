@@ -1,10 +1,20 @@
-const { db } = require('../config/firebaseAdmin');
+/**
+ * @file studentController.js
+ * @description Controller handling student document queries and profile updates.
+ * ES Module compatible ("type": "module").
+ */
 
-const getStudentProfile = async (req, res) => {
+import { db } from '../config/firebaseAdmin.js';
+
+/**
+ * GET /api/students/:id
+ * Fetches a student's document from the 'students' Firestore collection.
+ */
+export const getStudentProfile = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Guard: logged-in user can only fetch their own profile document
+    // Security Guard: Prevent IDOR (logged-in user can only read their own profile)
     if (!req.user || req.user.uid !== id) {
       return res.status(403).json({
         success: false,
@@ -33,8 +43,4 @@ const getStudentProfile = async (req, res) => {
       error: 'Internal server error while retrieving student data.',
     });
   }
-};
-
-module.exports = {
-  getStudentProfile,
 };

@@ -1,12 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { createRequire } from 'module';
+import studentRoutes from './src/routes/studentRoutes.js';
 
 dotenv.config();
-
-const require = createRequire(import.meta.url);
-const studentRoutes = require('./routes/studentRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;

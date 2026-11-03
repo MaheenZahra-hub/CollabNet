@@ -3,7 +3,7 @@
  * @description Client-side service methods for querying and updating student entities.
  */
 
-import api from './api';
+import api from './api.js';
 
 /**
  * Fetches the student document for the given Firebase UID.
