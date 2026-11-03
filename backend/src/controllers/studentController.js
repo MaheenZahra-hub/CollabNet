@@ -1,22 +1,10 @@
-/**
- * @file studentController.js
- * @description Controller handling student document queries and profile updates.
- * Direct Firestore operations are secured against the verified token payload.
- */
+const { db } = require('../config/firebaseAdmin');
 
-const admin = require('../config/firebaseAdmin');
-const db = admin.firestore();
-
-/**
- * GET /api/students/:id
- * Fetches a student's document from the 'students' Firestore collection.
- */
 const getStudentProfile = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Security Guard: Prevent IDOR (Insecure Direct Object Reference)
-    // Ensures a logged-in student can only request their own profile data
+    // Guard: logged-in user can only fetch their own profile document
     if (!req.user || req.user.uid !== id) {
       return res.status(403).json({
         success: false,

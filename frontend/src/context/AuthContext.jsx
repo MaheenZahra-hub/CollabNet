@@ -1,39 +1,65 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
+import { auth } from '../config/firebase';
 
 /**
  * Authentication Context
- * Manages global user session, user role, and authentication status.
- * Includes safe fallbacks so the UI works smoothly even before Firebase keys are configured.
+ * Manages global user session, role, and auth status.
+ * Supports both real Firebase auth subscriptions and local development states.
  */
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  // Current user object (null when logged out)
   const [user, setUser] = useState(null);
-
-  // User role: 'student', 'organization', or null
   const [userRole, setUserRole] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  // Loading state while checking active session
-  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    // If Firebase Auth is initialized, listen for live auth state changes
+    if (auth) {
+      const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+        if (firebaseUser) {
+          setUser({
+            uid: firebaseUser.uid,
+            email: firebaseUser.email,
+            displayName: firebaseUser.displayName || 'Student',
+          });
+          setUserRole('student');
+        } else {
+          setUser(null);
+          setUserRole(null);
+        }
+        setLoading(false);
+      });
 
-  // Placeholder login handler for frontend testing
+      return () => unsubscribe();
+    } else {
+      setLoading(false);
+    }
+  }, []);
+
   const login = async (email, password) => {
     setLoading(true);
-    // Mock user session for development
-    setUser({ email, uid: 'dev-user-123' });
+    // Dev fallback login
+    setUser({ email, uid: 'dev-user-123', displayName: 'Student' });
     setUserRole('student');
     setLoading(false);
   };
 
-  // Logout handler
   const logout = async () => {
-    setUser(null);
-    setUserRole(null);
+    try {
+      if (auth) await firebaseSignOut(auth);
+    } catch (err) {
+      console.error('Logout error:', err);
+    } finally {
+      setUser(null);
+      setUserRole(null);
+    }
   };
 
   const value = {
     user,
+    currentUser: user, // Alias so both useAuth().user and useAuth().currentUser work smoothly
     userRole,
     loading,
     login,
@@ -44,14 +70,11 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
+      {!loading && children}
     </AuthContext.Provider>
   );
 }
 
-/**
- * Custom hook to consume authentication context in any component
- */
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {

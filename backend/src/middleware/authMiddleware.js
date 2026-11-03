@@ -1,4 +1,4 @@
-const admin = require('../config/firebaseAdmin');
+const { auth } = require('../config/firebaseAdmin');
 
 module.exports = async function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -11,7 +11,7 @@ module.exports = async function verifyToken(req, res, next) {
   const idToken = authHeader.split('Bearer ')[1];
 
   try {
-    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const decodedToken = await auth.verifyIdToken(idToken);
     req.user = decodedToken; // Attaches uid, email, and custom claims to req
     next();
   } catch (error) {
