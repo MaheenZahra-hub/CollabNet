@@ -1,5 +1,11 @@
+/**
+ * @file routes.jsx
+ * @description Centralized React Router configuration.
+ * Maps both clean URLs and explicit feature paths for Student and AI Hub modules.
+ */
+
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
 
@@ -12,6 +18,9 @@ import Login from './features/auth/pages/Login';
 import StudentDashboard from './features/student/pages/StudentDashboard';
 import OrgDashboard from './features/organization/pages/OrgDashboard';
 import CareerRoadmap from './features/ai-hub/pages/CareerRoadmap';
+import StudentPortfolio from './features/student/pages/StudentPortfolio';
+import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
+import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 
 export default function AppRoutes() {
   return (
@@ -23,17 +32,36 @@ export default function AppRoutes() {
 
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
-        {/* Student Access */}
+        {/* Student Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['student']} />}>
+          {/* Dashboard routes */}
           <Route path="/student-dashboard" element={<StudentDashboard />} />
+          <Route path="/student/dashboard" element={<StudentDashboard />} />
+
+          {/* Profile & Portfolio routes */}
+          <Route path="/student/profile" element={<StudentPortfolio />} />
+          <Route path="/student/portfolio" element={<StudentPortfolio />} />
+
+          {/* Teammate Discovery */}
+          <Route path="/student/discovery" element={<TeammateDiscovery />} />
+
+          {/* AI Career Roadmap (both short and descriptive paths) */}
           <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
+          <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+
+          {/* AI Portfolio Builder (both short and descriptive paths) */}
+          <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
+          <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
         </Route>
 
-        {/* Organization Access */}
+        {/* Organization Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
           <Route path="/org-dashboard" element={<OrgDashboard />} />
         </Route>
       </Route>
+
+      {/* Catch-all fallback */}
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

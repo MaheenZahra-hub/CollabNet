@@ -161,9 +161,9 @@ export default function RegisterStudent() {
                 onChange={handleChange}
               >
                 <option value="">Select your university</option>
-                <option value="kinnaird">Kinnaird College for Women</option>
-                <option value="lums">LUMS</option>
-                <option value="nust">NUST</option>
+                <option value="Kinnaird College for Women">Kinnaird College for Women</option>
+                <option value="LUMS">LUMS</option>
+                <option value="NUST">NUST</option>
                 <option value="other">Other</option>
               </select>
             </div>
