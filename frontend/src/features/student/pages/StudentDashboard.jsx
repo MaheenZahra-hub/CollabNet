@@ -47,9 +47,8 @@ export default function StudentDashboard() {
     };
   }, [currentUser]);
 
-  // Profile completion calculation
   const calculateCompletion = () => {
-    if (!profile) return 30; // default baseline for newly registered auth accounts
+    if (!profile) return 30;
     const fields = ['fullName', 'university', 'degree', 'gradYear', 'bio', 'skills'];
     const completed = fields.filter((f) => {
       if (Array.isArray(profile[f])) return profile[f].length > 0;
@@ -72,48 +71,47 @@ export default function StudentDashboard() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#F8FAFC', color: '#0F172A' }}>
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Loading Spinner */}
+      <main style={{ flex: 1, maxWidth: '1240px', width: '100%', margin: '0 auto', padding: '32px 20px', display: 'flex', flexDirection: 'column', gap: '24px', boxSizing: 'border-box' }}>
         {loading ? (
-          <div className="py-24 flex flex-col items-center justify-center">
+          <div style={{ padding: '96px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
             <Spinner size="large" />
-            <p className="mt-3 text-sm font-medium text-slate-500">Loading your student workspace...</p>
+            <p style={{ marginTop: '14px', fontSize: '14px', color: '#64748B', fontWeight: 500 }}>Loading your student workspace...</p>
           </div>
         ) : (
           <>
-            {/* Error Message Notice */}
+            {/* Error Message */}
             {error && (
-              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium flex justify-between items-center">
+              <div style={{ padding: '16px 20px', borderRadius: '16px', backgroundColor: '#FFF1F2', border: '1px solid #FECDD3', color: '#9F1239', fontSize: '14px', fontWeight: 500, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>{error}</span>
                 <button
                   onClick={() => window.location.reload()}
-                  className="text-xs bg-rose-100 hover:bg-rose-200 px-3 py-1.5 rounded-lg font-semibold transition"
+                  style={{ fontSize: '12px', backgroundColor: '#FFE4E6', padding: '6px 14px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: 600, color: '#9F1239' }}
                 >
                   Retry
                 </button>
               </div>
             )}
 
-            {/* Incomplete Profile Banner */}
+            {/* Incomplete Profile Alert */}
             {isProfileIncomplete && (
-              <div className="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
-                <div className="flex items-center gap-3.5">
-                  <span className="text-2xl">⚡</span>
+              <div style={{ backgroundColor: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '20px', padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <span style={{ fontSize: '24px' }}>⚡</span>
                   <div>
-                    <h4 className="text-sm font-bold text-amber-950">
+                    <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#78350F' }}>
                       Your profile is {completionPercent}% complete!
                     </h4>
-                    <p className="text-xs sm:text-sm text-amber-800/80 mt-0.5">
+                    <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#92400E' }}>
                       Add your skills and bio so the AI matching engine can pair you with team projects.
                     </p>
                   </div>
                 </div>
                 <Link
-                  to="/student/portfolio"
-                  className="whitespace-nowrap px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl shadow-xs transition"
+                  to="/student/profile"
+                  style={{ textDecoration: 'none', padding: '9px 18px', backgroundColor: '#D97706', color: '#FFFFFF', fontSize: '13px', fontWeight: 600, borderRadius: '12px', whiteSpace: 'nowrap' }}
                 >
                   Complete Profile →
                 </Link>
@@ -121,76 +119,73 @@ export default function StudentDashboard() {
             )}
 
             {/* Welcome Banner Card */}
-            <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <section style={{ backgroundColor: '#FFFFFF', borderRadius: '24px', padding: '28px 32px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
               <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
                   Welcome back, {profile?.fullName || currentUser?.displayName || 'Student'} 👋
                 </h1>
-                <div className="flex flex-wrap items-center gap-2 mt-2.5 text-xs sm:text-sm text-slate-500 font-medium">
-                  <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 px-3 py-1 rounded-full font-semibold">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px', fontSize: '14px', color: '#64748B', flexWrap: 'wrap' }}>
+                  <span style={{ backgroundColor: '#F1F5F9', color: '#334155', padding: '4px 12px', borderRadius: '999px', fontWeight: 600, fontSize: '12px' }}>
                     🎓 {profile?.university || 'University Student'}
                   </span>
                   <span>•</span>
                   <span>{profile?.degree || 'Computer Science'}</span>
                   <span>•</span>
-                  <span className="text-slate-400">Class of {profile?.gradYear || '2027'}</span>
+                  <span style={{ color: '#94A3B8' }}>Class of {profile?.gradYear || '2027'}</span>
                 </div>
               </div>
 
               <Link
                 to="/student/discovery"
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-2xl shadow-sm transition"
+                style={{ textDecoration: 'none', padding: '10px 22px', backgroundColor: '#4F46E5', color: '#FFFFFF', fontSize: '14px', fontWeight: 600, borderRadius: '14px', boxShadow: '0 1px 2px rgba(79, 70, 229, 0.2)' }}
               >
                 Find Teammates
               </Link>
             </section>
 
-            {/* Main Content Layout Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Layout Grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 340px) 1fr', gap: '24px', alignItems: 'start' }}>
+              
               {/* Left Column: Quick Profile Card */}
-              <aside className="lg:col-span-4 bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+              <aside style={{ backgroundColor: '#FFFFFF', borderRadius: '24px', padding: '24px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <div style={{ width: '56px', height: '56px', borderRadius: '16px', backgroundColor: '#4F46E5', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '18px' }}>
                     {getInitials(profile?.fullName || currentUser?.displayName)}
                   </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-base leading-snug">
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <h3 style={{ margin: 0, fontWeight: 700, color: '#0F172A', fontSize: '16px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {profile?.fullName || 'Student'}
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5 break-all">{currentUser?.email}</p>
+                    <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#94A3B8', wordBreak: 'break-all' }}>{currentUser?.email}</p>
                   </div>
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-                    Bio
-                  </h4>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <h4 style={{ margin: '0 0 8px 0', fontSize: '11px', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Bio</h4>
+                  <p style={{ margin: 0, fontSize: '14px', color: '#475569', lineHeight: 1.6 }}>
                     {profile?.bio || 'No bio provided yet. Add a short bio to introduce your tech interests.'}
                   </p>
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2.5">
-                    Skills & Tech Stack
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5">
+                  <h4 style={{ margin: '0 0 10px 0', fontSize: '11px', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Skills & Tech Stack</h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                     {profile?.skills && profile.skills.length > 0 ? (
                       profile.skills.map((skill, idx) => (
-                        <Badge key={idx} variant="primary">
+                        <span key={idx} style={{ display: 'inline-block', padding: '4px 10px', backgroundColor: '#EEF2FF', color: '#4338CA', borderRadius: '999px', fontSize: '12px', fontWeight: 600, border: '1px solid #E0E7FF' }}>
                           {skill}
-                        </Badge>
+                        </span>
                       ))
                     ) : (
-                      <p className="text-xs text-slate-400 italic">No skills listed yet.</p>
+                      <p style={{ margin: 0, fontSize: '12px', color: '#94A3B8', fontStyle: 'italic' }}>No skills listed yet.</p>
                     )}
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100">
+                <div style={{ paddingTop: '14px', borderTop: '1px solid #F1F5F9' }}>
                   <Link
-                    to="/student/portfolio"
-                    className="w-full inline-flex justify-center items-center py-2.5 px-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
+                    to="/student/profile"
+                    style={{ display: 'block', textAlign: 'center', textDecoration: 'none', padding: '10px 16px', backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', color: '#334155', fontSize: '12px', fontWeight: 700, borderRadius: '12px' }}
                   >
                     Edit Profile
                   </Link>
@@ -198,81 +193,51 @@ export default function StudentDashboard() {
               </aside>
 
               {/* Right Column: AI Hub & Workspace */}
-              <div className="lg:col-span-8 space-y-6">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                
                 {/* AI Feature Cards */}
                 <section>
-                  <h2 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+                  <h2 style={{ margin: '0 0 14px 0', fontSize: '16px', fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span>✨</span> AI Collaboration Engines
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {/* Teammate Matcher */}
-                    <Link
-                      to="/student/discovery"
-                      className="group p-5 bg-gradient-to-br from-indigo-50/40 to-white rounded-3xl border border-indigo-100/70 hover:border-indigo-300 transition duration-150 shadow-sm flex flex-col justify-between"
-                    >
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px' }}>
+                    
+                    {/* Teammate Discovery */}
+                    <Link to="/student/discovery" style={{ textDecoration: 'none', padding: '20px', backgroundColor: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '160px' }}>
                       <div>
-                        <div className="w-10 h-10 rounded-2xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center text-xl mb-3">
-                          🎯
-                        </div>
-                        <h3 className="font-bold text-slate-900 text-sm group-hover:text-indigo-600 transition">
-                          AI Matchmaking
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                          Find students with complementary skills for projects.
-                        </p>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', backgroundColor: 'rgba(79, 70, 229, 0.1)', color: '#4F46E5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', marginBottom: '12px' }}>🎯</div>
+                        <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>AI Matchmaking</h3>
+                        <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#64748B', lineHeight: 1.4 }}>Find students with complementary skills for projects.</p>
                       </div>
-                      <span className="text-xs font-semibold text-indigo-600 mt-4 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        Launch Engine →
-                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#4F46E5', marginTop: '16px' }}>Launch Engine →</span>
                     </Link>
 
-                    {/* AI Career Roadmap */}
-                    <Link
-                      to="/ai-hub/career-roadmap"
-                      className="group p-5 bg-gradient-to-br from-teal-50/40 to-white rounded-3xl border border-teal-100/70 hover:border-teal-300 transition duration-150 shadow-sm flex flex-col justify-between"
-                    >
+                    {/* Career Roadmap */}
+                    <Link to="/ai-hub/career-roadmap" style={{ textDecoration: 'none', padding: '20px', backgroundColor: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '160px' }}>
                       <div>
-                        <div className="w-10 h-10 rounded-2xl bg-teal-600/10 text-teal-600 flex items-center justify-center text-xl mb-3">
-                          🗺️
-                        </div>
-                        <h3 className="font-bold text-slate-900 text-sm group-hover:text-teal-600 transition">
-                          Career Roadmap
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                          Generate step-by-step milestones for your target tech roles.
-                        </p>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', backgroundColor: 'rgba(13, 148, 136, 0.1)', color: '#0D9488', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', marginBottom: '12px' }}>🗺️</div>
+                        <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>Career Roadmap</h3>
+                        <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#64748B', lineHeight: 1.4 }}>Generate step-by-step milestones for your target tech roles.</p>
                       </div>
-                      <span className="text-xs font-semibold text-teal-600 mt-4 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        View Roadmap →
-                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#0D9488', marginTop: '16px' }}>View Roadmap →</span>
                     </Link>
 
-                    {/* AI Portfolio Builder */}
-                    <Link
-                      to="/ai-hub/portfolio-builder"
-                      className="group p-5 bg-gradient-to-br from-violet-50/40 to-white rounded-3xl border border-violet-100/70 hover:border-violet-300 transition duration-150 shadow-sm flex flex-col justify-between"
-                    >
+                    {/* Portfolio Builder */}
+                    <Link to="/ai-hub/portfolio-builder" style={{ textDecoration: 'none', padding: '20px', backgroundColor: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '160px' }}>
                       <div>
-                        <div className="w-10 h-10 rounded-2xl bg-violet-600/10 text-violet-600 flex items-center justify-center text-xl mb-3">
-                          📄
-                        </div>
-                        <h3 className="font-bold text-slate-900 text-sm group-hover:text-violet-600 transition">
-                          Portfolio Builder
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                          Turn your achievements into a polished tech portfolio.
-                        </p>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', backgroundColor: 'rgba(124, 58, 237, 0.1)', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', marginBottom: '12px' }}>📄</div>
+                        <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>Portfolio Builder</h3>
+                        <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#64748B', lineHeight: 1.4 }}>Turn your achievements into a polished tech portfolio.</p>
                       </div>
-                      <span className="text-xs font-semibold text-violet-600 mt-4 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        Build Portfolio →
-                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#7C3AED', marginTop: '16px' }}>Build Portfolio →</span>
                     </Link>
+
                   </div>
                 </section>
 
-                {/* Active Workspace / Tabs */}
-                <section className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-                  <div className="flex border-b border-slate-100 mb-6 gap-6">
+                {/* Workspace Tabs */}
+                <section style={{ backgroundColor: '#FFFFFF', borderRadius: '24px', padding: '24px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                  <div style={{ display: 'flex', borderBottom: '1px solid #F1F5F9', marginBottom: '24px', gap: '24px' }}>
                     {[
                       { id: 'projects', label: 'My Projects' },
                       { id: 'requests', label: 'Incoming Requests' },
@@ -281,50 +246,43 @@ export default function StudentDashboard() {
                       <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`pb-3 text-xs sm:text-sm font-semibold transition-colors relative ${
-                          activeTab === tab.id
-                            ? 'text-indigo-600'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
+                        style={{
+                          paddingBottom: '12px',
+                          border: 'none',
+                          backgroundColor: 'transparent',
+                          cursor: 'pointer',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          color: activeTab === tab.id ? '#4F46E5' : '#94A3B8',
+                          borderBottom: activeTab === tab.id ? '2px solid #4F46E5' : '2px solid transparent',
+                        }}
                       >
                         {tab.label}
-                        {activeTab === tab.id && (
-                          <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" />
-                        )}
                       </button>
                     ))}
                   </div>
 
-                  {/* Tab Empty State */}
-                  <div className="text-center py-10 px-4 rounded-2xl bg-slate-50/70 border border-dashed border-slate-200">
-                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center shadow-xs mx-auto mb-3 text-xl">
+                  <div style={{ textAlign: 'center', padding: '40px 16px', borderRadius: '16px', backgroundColor: '#F8FAFC', border: '1px dashed #CBD5E1' }}>
+                    <div style={{ width: '48px', height: '48px', backgroundColor: '#FFFFFF', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px auto', fontSize: '20px', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
                       📂
                     </div>
-                    <h4 className="text-sm font-bold text-slate-800">No active records found</h4>
-                    <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-5">
-                      {activeTab === 'projects' &&
-                        "You haven't joined any project teams yet."}
-                      {activeTab === 'requests' &&
-                        'No pending project team invites or requests.'}
-                      {activeTab === 'saved' &&
-                        'You have not saved any opportunities or hackathons.'}
+                    <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#1E293B' }}>No active records found</h4>
+                    <p style={{ margin: '6px auto 20px auto', fontSize: '12px', color: '#64748B', maxWidth: '380px' }}>
+                      {activeTab === 'projects' && "You haven't joined any project teams yet."}
+                      {activeTab === 'requests' && 'No pending project team invites or requests.'}
+                      {activeTab === 'saved' && 'You have not saved any opportunities or hackathons.'}
                     </p>
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                      <Link
-                        to="/student/opportunities"
-                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-xs transition"
-                      >
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
+                      <Link to="/student/opportunities" style={{ textDecoration: 'none', padding: '8px 16px', backgroundColor: '#4F46E5', color: '#FFFFFF', fontSize: '12px', fontWeight: 600, borderRadius: '12px' }}>
                         Explore Opportunities
                       </Link>
-                      <Link
-                        to="/student/projects"
-                        className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition"
-                      >
+                      <Link to="/student/projects" style={{ textDecoration: 'none', padding: '8px 16px', backgroundColor: '#FFFFFF', border: '1px solid #CBD5E1', color: '#334155', fontSize: '12px', fontWeight: 600, borderRadius: '12px' }}>
                         Create a Project Post
                       </Link>
                     </div>
                   </div>
                 </section>
+
               </div>
             </div>
           </>

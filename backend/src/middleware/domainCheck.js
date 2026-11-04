@@ -1,29 +1,30 @@
-// Whitelist of valid academic domains
-const ALLOWED_ACADEMIC_DOMAINS = [
-  'kinnaird.edu.pk',
-  'lums.edu.pk',
-  'nust.edu.pk',
-  'giki.edu.pk',
-  'fast.nu.edu.pk'
-];
+/**
+ * @file domainCheck.js
+ * @description Validates whether an incoming email belongs to an educational domain (.edu, .edu.pk, etc.)
+ * ES Module compatible ("type": "module").
+ */
 
-module.exports = function domainCheck(req, res, next) {
+export const domainCheck = (req, res, next) => {
   const { email } = req.body;
 
-  if (!email || typeof email !== 'string') {
-    return res.status(400).json({ error: 'Valid email is required.' });
+  if (!email) {
+    return res.status(400).json({
+      success: false,
+      message: 'Email is required for domain verification.',
+    });
   }
 
-  const domain = email.split('@')[1]?.toLowerCase().trim();
+  // Regex check for educational or institutional email domains
+  const eduRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.(edu|edu\.pk|ac\.uk)$/i;
 
-  // Enforce institutional domain restriction
-  const isAllowed = ALLOWED_ACADEMIC_DOMAINS.includes(domain) || domain.endsWith('.edu.pk') || domain.endsWith('.edu');
-
-  if (!isAllowed) {
-    return res.status(403).json({
-      error: 'Access restricted. Please register using an authorized university email.'
+  if (!eduRegex.test(email)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide a valid institutional educational email (e.g., student@university.edu.pk).',
     });
   }
 
   next();
 };
+
+export default domainCheck;

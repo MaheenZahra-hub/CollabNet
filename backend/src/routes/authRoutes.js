@@ -1,4 +1,3 @@
-
 /**
  * @file authRoutes.js
  * @description Authentication routing.
@@ -6,7 +5,8 @@
  */
 
 import express from 'express';
-import { registerStudent } from '../controllers/authController.js';
+import * as authController from '../controllers/authController.js';
+import domainCheck from '../middleware/domainCheck.js';
 
 const router = express.Router();
 
