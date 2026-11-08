@@ -1,11 +1,10 @@
-import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import authRoutes from './src/routes/authRoutes.js';
-import studentRoutes from './src/routes/studentRoutes.js';
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
 
-dotenv.config();
+import authRoutes from "./src/routes/authRoutes.js";
+import studentRoutes from "./src/routes/studentRoutes.js";
+import aiRoutes from "./src/routes/aiRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -14,13 +13,17 @@ app.use(cors());
 app.use(express.json());
 
 // Base health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', message: 'CollabNet API is active' });
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "ok",
+    message: "CollabNet API is active",
+  });
 });
 
-// Endpoints
-app.use('/api/auth', authRoutes);
-app.use('/api/students', studentRoutes);
+// API endpoints
+app.use("/api/auth", authRoutes);
+app.use("/api/students", studentRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.listen(PORT, () => {
   console.log(`CollabNet backend running on http://localhost:${PORT}`);
