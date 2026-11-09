@@ -11,6 +11,7 @@ import { getOrganizationProfile, saveOrganizationProfile } from '../../../servic
 import {
   normalizeEmail,
   normalizeText,
+  MIN_PASSWORD_LENGTH,
   validateEmail,
   validateHttpUrl,
   validateInstagram as validateInstagramHandle,
@@ -127,7 +128,7 @@ export default function RegisterOrg() {
     if (name === 'instagram') return validateInstagramHandle(value);
     if (name === 'accountPassword' && creatingAccount) {
       if (!password || !password.trim()) return 'Password is required to create your account.';
-      if (password.length < 6) return 'Password must be at least 6 characters.';
+      if (password.length < MIN_PASSWORD_LENGTH) return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
       if (password.length > 4096) return 'Password must be 4096 characters or fewer.';
     }
     if (name === 'focusAreas') {
@@ -545,7 +546,7 @@ export default function RegisterOrg() {
                   </div>
                   {fieldErrors.accountPassword
                     ? <small id="organization-password-error" className="field-error">{fieldErrors.accountPassword}</small>
-                    : <small id="organization-password-guidance" className="form-hint">Use at least 6 characters. Passwords are case-sensitive.</small>}
+                    : <small id="organization-password-guidance" className="form-hint">Use at least 8 characters. Passwords are case-sensitive.</small>}
                 </div>
               )}
 

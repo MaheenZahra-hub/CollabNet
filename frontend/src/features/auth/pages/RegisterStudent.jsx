@@ -1,6 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import Spinner from '../../../components/ui/Spinner';
 import { registerStudent } from '../../../services/authService';
+import { useAuth } from '../../../context/authContext';
+import {
+  normalizeEmail,
+  normalizeText,
+  validateInstitutionEmail,
+  validatePassword,
+  validatePersonName,
+  validateRequiredText,
+} from '../../../utils/formValidation';
 
 /**
  * Student Registration Page Component
@@ -9,6 +19,7 @@ import { registerStudent } from '../../../services/authService';
  */
 export default function RegisterStudent() {
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   // Controlled form state tracking all input fields
   const [formData, setFormData] = useState({
@@ -24,47 +35,137 @@ export default function RegisterStudent() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+
+  const validateField = (name, value, values = formData) => {
+    if (name === 'name') return validatePersonName(value);
+    if (name === 'email') return validateInstitutionEmail(value);
+    if (name === 'password') return validatePassword(value);
+    if (name === 'university') {
+      return ['Kinnaird College for Women', 'LUMS', 'NUST', 'other'].includes(value)
+        ? ''
+        : 'Select a university.';
+    }
+    if (name === 'customUniversity' && values.university === 'other') {
+      return validateRequiredText(value, 'University name', 2, 120);
+    }
+    if (name === 'termsAccepted') {
+      return value ? '' : 'You must accept the terms and conditions.';
+    }
+    return '';
+  };
+
+  const validateForm = (values = formData) => {
+    const errors = {
+      name: validatePersonName(values.name),
+      email: validateInstitutionEmail(values.email),
+      password: validatePassword(values.password),
+      university: validateField('university', values.university, values),
+      termsAccepted: validateField('termsAccepted', values.termsAccepted, values),
+    };
+    if (values.university === 'other') {
+      errors.customUniversity = validateRequiredText(values.customUniversity, 'University name', 2, 120);
+    }
+    return errors;
+  };
+
+  const formErrors = validateForm();
+  const formIsValid = !Object.values(formErrors).some(Boolean);
 
   // Generic handler updating formData on input changes
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    const nextValues = {
+      ...formData,
+      [name]: type === 'checkbox' ? checked : value,
+    };
+    if (name === 'university' && value !== 'other') {
+      nextValues.customUniversity = '';
+    }
     setFormData((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]: nextValues[name],
+      ...(name === 'university' && value !== 'other' ? { customUniversity: '' } : {}),
+    }));
+    setError('');
+    if (touched[name]) {
+      setFieldErrors((previous) => ({
+        ...previous,
+        [name]: validateField(name, nextValues[name], nextValues),
+        ...(name === 'university' && value !== 'other' ? { customUniversity: '' } : {}),
+      }));
+    }
+    if (name === 'university' && value === 'other' && touched.customUniversity) {
+      setFieldErrors((previous) => ({
+        ...previous,
+        customUniversity: validateField('customUniversity', nextValues.customUniversity, nextValues),
+      }));
+    }
+  };
+
+  const handleBlur = (e) => {
+    const { name, value, type, checked } = e.target;
+    const rawValue = type === 'checkbox' ? checked : value;
+    const normalizedValue = name === 'email'
+      ? normalizeEmail(rawValue)
+      : ['name', 'customUniversity'].includes(name)
+        ? normalizeText(rawValue)
+        : rawValue;
+    const nextValues = { ...formData, [name]: normalizedValue };
+    if (normalizedValue !== value) {
+      setFormData((previous) => ({ ...previous, [name]: normalizedValue }));
+    }
+    setTouched((previous) => ({ ...previous, [name]: true }));
+    setFieldErrors((previous) => ({
+      ...previous,
+      [name]: validateField(name, normalizedValue, nextValues),
     }));
   };
 
   // Submits payload to authService and redirects on success
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
 
-    // Client-side terms validation
-    if (!formData.termsAccepted) {
-      setError('Please accept the terms and conditions.');
+    const nextErrors = validateForm();
+    setFieldErrors(nextErrors);
+    setTouched(Object.fromEntries(Object.keys(nextErrors).map((field) => [field, true])));
+    if (Object.values(nextErrors).some(Boolean)) {
       return;
     }
 
     setLoading(true);
     try {
       // Use custom name if 'other' was selected in dropdown
-      const selectedUniversity = formData.university === 'other' 
-        ? formData.customUniversity 
+      const selectedUniversity = formData.university === 'other'
+        ? normalizeText(formData.customUniversity)
         : formData.university;
 
       // Invokes backend API via frontend/src/services/authService.js
-      await registerStudent({
-        name: formData.name,
-        email: formData.email,
+      const studentData = {
+        name: normalizeText(formData.name),
+        email: normalizeEmail(formData.email),
         password: formData.password,
         university: selectedUniversity
-      });
+      };
+      await registerStudent(studentData);
+      await login(studentData.email, studentData.password);
 
       // Redirect authenticated student to their dashboard
       navigate('/student-dashboard');
     } catch (err) {
       // Capture error response message from backend error handler
-      setError(err?.response?.data?.message || err.message || 'Registration failed');
+      const message = err?.response?.data?.message || err.message || 'Registration failed';
+      if (err?.status === 409 || /already exists/i.test(message)) {
+        setTouched((previous) => ({ ...previous, email: true }));
+        setFieldErrors((previous) => ({
+          ...previous,
+          email: 'An account already exists for this email. Sign in or use a different email.',
+        }));
+      }
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -107,8 +208,8 @@ export default function RegisterStudent() {
 
       {/* Right form input panel */}
       <div className="auth-form-section">
-        <Link className="auth-back-link" to="/auth">← Back to account options</Link>
         <div className="auth-form-container">
+          <Link className="auth-back-link" to="/auth">← Back to account options</Link>
           <div className="auth-heading">
             <h2>Create an account</h2>
             <p>Enter your details below to get started</p>
@@ -116,12 +217,12 @@ export default function RegisterStudent() {
 
           {/* Form error display */}
           {error && (
-            <div style={{ color: '#ef4444', marginBottom: '16px', fontSize: '13px' }}>
+            <div className="form-error" role="alert" style={{ marginBottom: '16px' }}>
               {error}
             </div>
           )}
 
-          <form className="auth-form" onSubmit={handleSubmit}>
+          <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {/* Student Full Name */}
             <div className="form-group">
               <label htmlFor="name">Full Name</label>
@@ -130,10 +231,15 @@ export default function RegisterStudent() {
                 name="name"
                 type="text"
                 placeholder="e.g. Jane Doe"
-                required
                 value={formData.name}
                 onChange={handleChange}
+                onBlur={handleBlur}
+                maxLength={100}
+                className={fieldErrors.name ? 'field-invalid' : ''}
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? 'student-name-error' : undefined}
               />
+              {fieldErrors.name && <small id="student-name-error" className="field-error">{fieldErrors.name}</small>}
             </div>
 
             {/* University Email (used for institutional domain check in backend) */}
@@ -144,11 +250,17 @@ export default function RegisterStudent() {
                 name="email"
                 type="email"
                 placeholder="name@university.edu"
-                required
                 value={formData.email}
                 onChange={handleChange}
+                onBlur={handleBlur}
+                maxLength={254}
+                className={fieldErrors.email ? 'field-invalid' : ''}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'student-email-error' : 'student-email-guidance'}
               />
-              <small>Use your institutional email for automatic verification.</small>
+              {fieldErrors.email
+                ? <small id="student-email-error" className="field-error">{fieldErrors.email}</small>
+                : <small id="student-email-guidance" className="form-hint">Use your institutional email for automatic verification.</small>}
             </div>
 
             {/* University Selection Dropdown */}
@@ -157,9 +269,12 @@ export default function RegisterStudent() {
               <select
                 id="university"
                 name="university"
-                required
                 value={formData.university}
                 onChange={handleChange}
+                onBlur={handleBlur}
+                className={fieldErrors.university ? 'field-invalid' : ''}
+                aria-invalid={Boolean(fieldErrors.university)}
+                aria-describedby={fieldErrors.university ? 'student-university-error' : undefined}
               >
                 <option value="">Select your university</option>
                 <option value="Kinnaird College for Women">Kinnaird College for Women</option>
@@ -167,6 +282,7 @@ export default function RegisterStudent() {
                 <option value="NUST">NUST</option>
                 <option value="other">Other</option>
               </select>
+              {fieldErrors.university && <small id="student-university-error" className="field-error">{fieldErrors.university}</small>}
             </div>
 
             {/* Conditional input: displays only if "Other" university is chosen */}
@@ -178,10 +294,15 @@ export default function RegisterStudent() {
                   name="customUniversity"
                   type="text"
                   placeholder="Enter full institution name"
-                  required
                   value={formData.customUniversity}
                   onChange={handleChange}
+                  onBlur={handleBlur}
+                  maxLength={120}
+                  className={fieldErrors.customUniversity ? 'field-invalid' : ''}
+                  aria-invalid={Boolean(fieldErrors.customUniversity)}
+                  aria-describedby={fieldErrors.customUniversity ? 'student-custom-university-error' : undefined}
                 />
+                {fieldErrors.customUniversity && <small id="student-custom-university-error" className="field-error">{fieldErrors.customUniversity}</small>}
               </div>
             )}
 
@@ -194,9 +315,13 @@ export default function RegisterStudent() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Create a password"
-                  required
                   value={formData.password}
                   onChange={handleChange}
+                  onBlur={handleBlur}
+                  maxLength={4096}
+                  className={fieldErrors.password ? 'field-invalid' : ''}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'student-password-error' : 'student-password-guidance'}
                 />
                 <button
                   type="button"
@@ -207,6 +332,9 @@ export default function RegisterStudent() {
                   👁
                 </button>
               </div>
+              {fieldErrors.password
+                ? <small id="student-password-error" className="field-error">{fieldErrors.password}</small>
+                : <small id="student-password-guidance" className="form-hint">Use at least 8 characters. Passwords are case-sensitive.</small>}
             </div>
 
             {/* Terms acceptance checkbox */}
@@ -217,14 +345,20 @@ export default function RegisterStudent() {
                 type="checkbox"
                 checked={formData.termsAccepted}
                 onChange={handleChange}
+                onBlur={handleBlur}
+                aria-invalid={Boolean(fieldErrors.termsAccepted)}
+                aria-describedby={fieldErrors.termsAccepted ? 'student-terms-error' : undefined}
               />
               <label htmlFor="terms">
                 I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.
               </label>
             </div>
+            {fieldErrors.termsAccepted && <small id="student-terms-error" className="field-error">{fieldErrors.termsAccepted}</small>}
 
             {/* Submit button with loading state */}
-            <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
+            {!formIsValid && <p className="form-hint">Complete all required fields correctly to create your account.</p>}
+            <button type="submit" className="btn btn-primary auth-submit" disabled={loading || !formIsValid}>
+              {loading && <Spinner size="small" inline label="Creating account" />}
               {loading ? 'Creating Account...' : 'Create Account'}
             </button>
           </form>

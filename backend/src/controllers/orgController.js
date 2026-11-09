@@ -551,12 +551,10 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
 
     await docRef.set(profileToSave, { merge: true });
 
-    const savedSnapshot = await docRef.get();
     return res.status(existingSnapshot.exists ? 200 : 201).json({
       success: true,
       created: !existingSnapshot.exists,
       message: existingSnapshot.exists ? 'Organization profile updated successfully.' : 'Organization profile created successfully.',
-      data: savedSnapshot.data(),
     });
   } catch (error) {
     console.error('Error saving organization profile:', error);

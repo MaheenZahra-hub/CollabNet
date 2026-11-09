@@ -48,14 +48,14 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     setLoading(true);
     try {
-      const { user: firebaseUser, role } = await loginUser(email, password);
+      const { user: firebaseUser, role, token } = await loginUser(email, password);
       setUser({
         uid: firebaseUser.uid,
         email: firebaseUser.email,
         displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
       });
       setUserRole(role);
-      localStorage.setItem('token', await firebaseUser.getIdToken());
+      localStorage.setItem('token', token);
       return role;
     } finally {
       setLoading(false);

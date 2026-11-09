@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../../../config/firebase.js';
+import Spinner from '../../../components/ui/Spinner';
+import { useAuth } from '../../../context/authContext';
+import { getMyOrganizationApplication } from '../../../services/orgService';
+import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../utils/formValidation';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -12,6 +15,22 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+
+  const validateField = (name, value) => {
+    if (name === 'email') return validateEmail(value);
+    if (name === 'password') return validateLoginPassword(value);
+    return '';
+  };
+
+  const validateForm = (values = formData) => ({
+    email: validateEmail(values.email),
+    password: validateLoginPassword(values.password),
+  });
+
+  const formErrors = validateForm();
+  const formIsValid = !formErrors.email && !formErrors.password;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -19,16 +38,63 @@ export default function Login() {
       ...prev,
       [name]: value,
     }));
+    setError('');
+    if (touched[name]) {
+      setFieldErrors((previous) => ({
+        ...previous,
+        [name]: validateField(name, value),
+      }));
+    }
+  };
+
+  const handleBlur = (e) => {
+    const { name, value } = e.target;
+    const normalizedValue = name === 'email' ? normalizeEmail(value) : value;
+    if (normalizedValue !== value) {
+      setFormData((previous) => ({ ...previous, [name]: normalizedValue }));
+    }
+    setTouched((previous) => ({ ...previous, [name]: true }));
+    setFieldErrors((previous) => ({
+      ...previous,
+      [name]: validateField(name, normalizedValue),
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
+    const nextErrors = validateForm();
+    setTouched({ email: true, password: true });
+    setFieldErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) return;
     setLoading(true);
 
     try {
-      await signInWithEmailAndPassword(auth, formData.email, formData.password);
-      navigate('/student-dashboard');
+      const role = await login(normalizeEmail(formData.email), formData.password);
+
+      if (role === 'admin') {
+        navigate('/admin-dashboard');
+      } else if (role === 'organization') {
+        navigate('/org-dashboard');
+      } else if (role === 'student') {
+        navigate('/student-dashboard');
+      } else {
+        try {
+          const application = await getMyOrganizationApplication();
+          if (['pending', 'approved'].includes(application.data.status)) {
+            navigate('/pending-approval');
+          } else {
+            navigate('/register-org');
+          }
+        } catch (applicationError) {
+          if (applicationError.status === 404) {
+            navigate('/register-org');
+          } else {
+            throw new Error('You are signed in, but your application status could not be checked. Please retry.', { cause: applicationError });
+          }
+        }
+      }
     } catch (err) {
       console.error('Login error:', err);
       if (
@@ -66,20 +132,20 @@ export default function Login() {
 
       {/* Right form input panel */}
       <div className="auth-form-section">
-        <Link className="auth-back-link" to="/auth">← Back to account options</Link>
         <div className="auth-form-container">
+          <Link className="auth-back-link" to="/auth">← Back to account options</Link>
           <div className="auth-heading">
             <h2>Welcome back</h2>
             <p>Enter your details below to access your account</p>
           </div>
 
           {error && (
-            <div style={{ color: '#ef4444', marginBottom: '16px', fontSize: '13px' }}>
+            <div className="form-error" role="alert" style={{ marginBottom: '16px' }}>
               {error}
             </div>
           )}
 
-          <form className="auth-form" onSubmit={handleSubmit}>
+          <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <div className="form-group">
               <label htmlFor="email">University Email</label>
               <input
@@ -87,10 +153,14 @@ export default function Login() {
                 name="email"
                 type="email"
                 placeholder="name@university.edu"
-                required
                 value={formData.email}
                 onChange={handleChange}
+                onBlur={handleBlur}
+                className={fieldErrors.email ? 'field-invalid' : ''}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
               />
+              {fieldErrors.email && <small id="login-email-error" className="field-error">{fieldErrors.email}</small>}
             </div>
 
             <div className="form-group">
@@ -101,9 +171,12 @@ export default function Login() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Enter your password"
-                  required
                   value={formData.password}
                   onChange={handleChange}
+                  onBlur={handleBlur}
+                  className={fieldErrors.password ? 'field-invalid' : ''}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : 'login-password-guidance'}
                 />
                 <button
                   type="button"
@@ -114,9 +187,14 @@ export default function Login() {
                   👁
                 </button>
               </div>
+              {fieldErrors.password
+                ? <small id="login-password-error" className="field-error">{fieldErrors.password}</small>
+                : <small id="login-password-guidance" className="form-hint">Enter the password associated with your account.</small>}
             </div>
 
-            <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
+            {!formIsValid && <p className="form-hint">Enter a valid email and password to continue.</p>}
+            <button type="submit" className="btn btn-primary auth-submit" disabled={loading || !formIsValid}>
+              {loading && <Spinner size="small" inline label="Signing in" />}
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>

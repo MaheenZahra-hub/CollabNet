@@ -41,11 +41,12 @@ export async function registerStudent(studentData) {
  */
 export async function loginUser(email, password) {
   const credential = await signInWithEmailAndPassword(auth, email, password);
-  const tokenResult = await credential.user.getIdTokenResult(true);
+  const tokenResult = await credential.user.getIdTokenResult();
 
   return {
     user: credential.user,
     role: tokenResult.claims.role || null,
+    token: tokenResult.token,
   };
 }
 

@@ -2,6 +2,8 @@ export const normalizeText = (value) => value.trim().replace(/\s+/g, ' ');
 
 export const normalizeEmail = (value) => value.trim().toLowerCase();
 
+export const MIN_PASSWORD_LENGTH = 8;
+
 export function validateEmail(value) {
   const email = normalizeEmail(value);
   if (!email) return 'Email is required.';
@@ -21,7 +23,13 @@ export function validateInstitutionEmail(value) {
 
 export function validatePassword(value) {
   if (!value || !value.trim()) return 'Password is required.';
-  if (value.length < 6) return 'Password must be at least 6 characters.';
+  if (value.length < MIN_PASSWORD_LENGTH) return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+  if (value.length > 4096) return 'Password must be 4096 characters or fewer.';
+  return '';
+}
+
+export function validateLoginPassword(value) {
+  if (!value || !value.trim()) return 'Password is required.';
   if (value.length > 4096) return 'Password must be 4096 characters or fewer.';
   return '';
 }
