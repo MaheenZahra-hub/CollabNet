@@ -12,6 +12,7 @@ import RoleBasedRoute from './components/layout/RoleBasedRoute';
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
+import RegisterOrg from './features/auth/pages/RegisterOrg';
 import Login from './features/auth/pages/Login';
 
 // Protected Views
@@ -28,6 +29,7 @@ export default function AppRoutes() {
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/register-student" element={<RegisterStudent />} />
+      <Route path="/register-org" element={<RegisterOrg />} />
       <Route path="/login" element={<Login />} />
 
       {/* Protected Routes */}

@@ -4,7 +4,7 @@ import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import Spinner from '../../../components/ui/Spinner';
 import Badge from '../../../components/ui/Badge';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../context/authContext';
 import { getStudentProfile } from '../../../services/studentService';
 
 export default function StudentDashboard() {
