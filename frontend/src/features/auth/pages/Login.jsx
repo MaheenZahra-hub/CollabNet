@@ -54,7 +54,7 @@ export default function Login() {
           <div className="logo-name">Collab<span>Net</span></div>
         </Link>
         <div className="auth-intro-content">
-          <span className="section-label">STUDENT SIGN IN</span>
+          <span className="section-label">ACCOUNT SIGN IN</span>
           <h1>Welcome <span>back.</span></h1>
           <p>
             Log in to continue building projects, finding collaborators,
@@ -66,6 +66,7 @@ export default function Login() {
 
       {/* Right form input panel */}
       <div className="auth-form-section">
+        <Link className="auth-back-link" to="/auth">← Back to account options</Link>
         <div className="auth-form-container">
           <div className="auth-heading">
             <h2>Welcome back</h2>
@@ -121,7 +122,11 @@ export default function Login() {
           </form>
 
           <div className="auth-switch">
-            Don't have an account? <Link to="/register-student">Register here</Link>
+            New to CollabNet? <Link to="/auth">Choose an account type</Link>
+            <br />
+            <Link to="/register-student">Student registration</Link>
+            {' · '}
+            <Link to="/register-org">Organization registration</Link>
           </div>
         </div>
       </div>

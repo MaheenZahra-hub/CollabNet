@@ -10,6 +10,7 @@ import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
 
 // Public Views
+import AuthEntry from './features/auth/pages/AuthEntry';
 import LandingPage from './features/student/pages/LandingPage';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
 import RegisterOrg from './features/auth/pages/RegisterOrg';
@@ -26,6 +27,7 @@ import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 export default function AppRoutes() {
   return (
     <Routes>
+      <Route path="/auth" element={<AuthEntry />} />
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/register-student" element={<RegisterStudent />} />

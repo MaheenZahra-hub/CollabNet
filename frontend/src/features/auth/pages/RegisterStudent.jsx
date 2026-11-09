@@ -107,6 +107,7 @@ export default function RegisterStudent() {
 
       {/* Right form input panel */}
       <div className="auth-form-section">
+        <Link className="auth-back-link" to="/auth">← Back to account options</Link>
         <div className="auth-form-container">
           <div className="auth-heading">
             <h2>Create an account</h2>
@@ -230,7 +231,9 @@ export default function RegisterStudent() {
 
           {/* Quick link to login view */}
           <div className="auth-switch">
-            Already have an account? <Link to="/login">Log In</Link>
+            Already have an account? <Link to="/login">Login / Sign In</Link>
+            <br />
+            <Link to="/register-org">Register an organization</Link>
           </div>
         </div>
       </div>
