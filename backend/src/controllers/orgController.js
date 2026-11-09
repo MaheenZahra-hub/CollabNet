@@ -510,6 +510,56 @@ export const getOrganizationProfile = async (req, res) => {
   }
 };
 
+export const registerOrganizationAccount = async (req, res) => {
+  const email = normalizeText(req.body?.email).toLowerCase();
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ success: false, error: 'A valid email address is required.' });
+  }
+  if (!password.trim() || password.length < 8 || password.length > 4096) {
+    return res.status(400).json({
+      success: false,
+      error: 'Password must be between 8 and 4096 characters and cannot be whitespace only.',
+    });
+  }
+
+  let userRecord;
+  try {
+    userRecord = await auth.createUser({ email, password });
+    await auth.setCustomUserClaims(userRecord.uid, {
+      ...(userRecord.customClaims || {}),
+      role: 'organization',
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { uid: userRecord.uid },
+    });
+  } catch (error) {
+    if (userRecord?.uid) {
+      try {
+        await auth.deleteUser(userRecord.uid);
+      } catch (cleanupError) {
+        console.error('Unable to remove incomplete organization account:', cleanupError);
+      }
+    }
+
+    if (error.code === 'auth/email-already-exists') {
+      return res.status(409).json({
+        success: false,
+        error: 'An account with this email already exists. Sign in if it is already an organization account, or use another email.',
+      });
+    }
+
+    console.error('Error creating organization account:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Unable to create organization account.',
+    });
+  }
+};
+
 export const createOrUpdateOrganizationProfile = async (req, res) => {
   try {
     if (!req.user || !req.user.uid) {
@@ -517,23 +567,16 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
     }
 
     const orgUid = req.user.uid;
-    const payload = buildOrganizationPayload(req.body);
     const userRecord = await auth.getUser(orgUid);
     const existingClaims = userRecord.customClaims || {};
-    if (existingClaims.role === 'admin') {
+    if (existingClaims.role !== 'organization') {
       return res.status(403).json({
         success: false,
-        error: 'Administrator accounts cannot register as an organization.',
+        error: 'Only organization accounts can create or update an organization profile.',
       });
     }
 
-    if (existingClaims.role !== 'organization') {
-      await auth.setCustomUserClaims(orgUid, {
-        ...existingClaims,
-        role: 'organization',
-      });
-    }
-
+    const payload = buildOrganizationPayload(req.body);
     const docRef = db.collection('organizations').doc(orgUid);
     const existingSnapshot = await docRef.get();
     const existingProfile = existingSnapshot.exists ? existingSnapshot.data() : {};

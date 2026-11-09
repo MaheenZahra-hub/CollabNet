@@ -26,6 +26,10 @@ export function saveOrganizationProfile(profileData) {
   return request(() => api.post('/organizations/profile', profileData));
 }
 
+export function registerOrganizationAccount(accountData) {
+  return request(() => api.post('/organizations/register', accountData));
+}
+
 export function submitOrganizationApplication(profileData) {
   return request(() => api.post('/organizations/applications', profileData));
 }

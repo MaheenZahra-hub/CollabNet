@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
 import OrganizationAvatar from '../../../components/ui/OrganizationAvatar';
 import organizationAvatarOptions from '../../../components/ui/organizationAvatarOptions';
 import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { useNotification } from '../../../context/notificationContext';
 import { auth } from '../../../config/firebase';
-import { getOrganizationProfile, saveOrganizationProfile } from '../../../services/orgService';
+import { getOrganizationProfile, registerOrganizationAccount, saveOrganizationProfile } from '../../../services/orgService';
 import {
   normalizeEmail,
   normalizeText,
@@ -90,7 +89,7 @@ const defaultForm = {
 
 export default function RegisterOrg() {
   const navigate = useNavigate();
-  const { user, userRole, loading: authLoading, refreshUserClaims, logout } = useAuth();
+  const { user, userRole, loading: authLoading, login, logout } = useAuth();
   const { showNotification } = useNotification();
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
@@ -104,14 +103,10 @@ export default function RegisterOrg() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [showAccountPassword, setShowAccountPassword] = useState(false);
-  const [createdAccountUid, setCreatedAccountUid] = useState(null);
 
   const creatingAccount = !user && !auth.currentUser;
-  const isPendingOrganizationAccount = Boolean(
-    createdAccountUid && auth.currentUser?.uid === createdAccountUid && userRole !== 'organization'
-  );
   const nonOrganizationUserSignedIn = Boolean(
-    (user || auth.currentUser) && userRole !== 'organization' && !isPendingOrganizationAccount
+    (user || auth.currentUser) && userRole !== 'organization'
   );
 
   const validateField = (name, value, values = formData, password = accountPassword) => {
@@ -291,7 +286,7 @@ export default function RegisterOrg() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (saving) return;
-    if ((user || auth.currentUser) && userRole !== 'organization' && !isPendingOrganizationAccount) {
+    if ((user || auth.currentUser) && userRole !== 'organization') {
       const message = 'You are signed in with a non-organization account. Sign out before creating a new organization account.';
       setErrors((previous) => ({ ...previous, form: message }));
       showNotification(message, 'error');
@@ -310,7 +305,8 @@ export default function RegisterOrg() {
     const shouldCreateAccount = !auth.currentUser;
     setSavingMessage(shouldCreateAccount ? 'Creating account...' : 'Saving profile...');
     setSaving(true);
-
+    let registrationCreated = false;
+    let signInCompleted = false;
     try {
       const payload = {
         organizationName: normalizeText(formData.organizationName),
@@ -328,47 +324,67 @@ export default function RegisterOrg() {
       };
 
       if (!auth.currentUser) {
-        const credential = await createUserWithEmailAndPassword(auth, payload.contactEmail, accountPassword);
-        setCreatedAccountUid(credential.user.uid);
-        setSavingMessage('Saving profile...');
-      }
+  await registerOrganizationAccount({
+    email: payload.contactEmail,
+    password: accountPassword,
+  });
+  registrationCreated = true;
+
+  setSavingMessage('Signing in...');
+  const role = await login(payload.contactEmail, accountPassword);
+
+  if (role !== 'organization') {
+    throw new Error('Organization account access could not be activated. Please sign in and try again.');
+  }
+
+  signInCompleted = true;
+  setSavingMessage('Saving profile...');
+}
 
       const response = await saveOrganizationProfile(payload);
       if (!response?.success) {
         throw new Error(response?.error || 'Unable to save organization profile.');
       }
 
-      const refreshedRole = await refreshUserClaims();
-      if (refreshedRole !== 'organization') {
-        throw new Error('Organization access could not be activated. Please sign in and try again.');
-      }
-
       showNotification('Organization profile saved successfully.', 'success');
       navigate('/org-dashboard', { replace: true });
     } catch (error) {
-      const message = error?.code === 'auth/email-already-in-use'
-        ? 'An account with this email already exists. Sign in to complete or update its organization profile.'
-        : error?.validationErrors?.length
-        ? error.validationErrors.join(' ')
-        : error?.message || 'Unable to save organization profile.';
+  const emailAlreadyExists =
+    error?.code === 'auth/email-already-in-use' || error?.status === 409;
 
-      setAccountExists(error?.code === 'auth/email-already-in-use');
-      if (error?.code === 'auth/email-already-in-use') {
-        setFieldErrors((previous) => ({
-          ...previous,
-          contactEmail: 'This email already has an account. Sign in with that account or use another email.',
-        }));
-        setTouched((previous) => ({ ...previous, contactEmail: true }));
-      }
-      setErrors((previous) => ({
-        ...previous,
-        form: message,
-      }));
-      showNotification(message, 'error');
-    } finally {
-      setSaving(false);
-      setSavingMessage('');
-    }
+  const signInRecoveryNeeded =
+    registrationCreated && !signInCompleted;
+
+  const recoveryNeeded = emailAlreadyExists || signInRecoveryNeeded;
+
+  const message = emailAlreadyExists
+    ? 'An account with this email already exists. Sign in if it is already an organization account, or use another email.'
+    : signInRecoveryNeeded
+    ? 'Your organization account was created, but automatic sign-in failed. Please sign in with the email and password you just used to complete your profile.'
+    : error?.validationErrors?.length
+    ? error.validationErrors.join(' ')
+    : error?.message || 'Unable to save organization profile.';
+
+  setAccountExists(recoveryNeeded);
+
+  if (emailAlreadyExists) {
+    setFieldErrors((previous) => ({
+      ...previous,
+      contactEmail: 'This email already has an account. Sign in if it is an organization account, or use another email.',
+    }));
+    setTouched((previous) => ({ ...previous, contactEmail: true }));
+  }
+
+  setErrors((previous) => ({
+    ...previous,
+    form: message,
+  }));
+
+  showNotification(message, 'error');
+} finally {
+  setSaving(false);
+  setSavingMessage('');
+}
   };
 
   const handleSignOutAndContinue = async () => {
