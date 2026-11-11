@@ -16,3 +16,9 @@ This project aims to create a comprehensive platform dedicated to enhancing acad
 * Build and showcase verified interactive portfolios and technical credentials.
 
 By utilizing modern web and generative AI technologies, this project provides a scalable and intelligent solution that addresses the collaboration challenges faced by students, campus communities, and industry partners.
+
+## Organization profiles
+
+Organization registration creates a Firebase Authentication account and saves its validated profile in Firestore at `organizations/{uid}`, where `uid` is the authenticated account's Firebase UID. The backend assigns the organization role while preserving other custom claims. Existing organization users can update the same profile.
+
+Configure the backend with `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` in its environment. Configure the frontend Firebase web app with its `VITE_FIREBASE_*` settings. Never put the Admin SDK service-account key in frontend configuration.

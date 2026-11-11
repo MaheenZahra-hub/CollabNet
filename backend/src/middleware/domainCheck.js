@@ -5,7 +5,7 @@
  */
 
 export const domainCheck = (req, res, next) => {
-  const { email } = req.body;
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
   if (!email) {
     return res.status(400).json({
@@ -14,16 +14,17 @@ export const domainCheck = (req, res, next) => {
     });
   }
 
-  // Regex check for educational or institutional email domains
-  const eduRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.(edu|edu\.pk|ac\.uk)$/i;
+  const emailRegex = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i;
+  const institutionalDomainRegex = /\.(?:edu(?:\.pk)?|ac\.uk)$/i;
 
-  if (!eduRegex.test(email)) {
+  if (email.length > 254 || !emailRegex.test(email) || !institutionalDomainRegex.test(email)) {
     return res.status(400).json({
       success: false,
       message: 'Please provide a valid institutional educational email (e.g., student@university.edu.pk).',
     });
   }
 
+  req.body.email = email;
   next();
 };
 

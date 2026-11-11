@@ -1,7 +1,6 @@
-import React from 'react';
 import AppRoutes from './routes';
-import { AuthProvider } from './context/AuthContext';
-import { NotificationProvider } from './context/NotificationContext';
+import { AuthProvider } from './context/AuthContext.jsx';
+import { NotificationProvider } from './context/NotificationContext.jsx';
 
 /**
  * Root Application Component

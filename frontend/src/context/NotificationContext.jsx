@@ -1,11 +1,10 @@
-import React, { createContext, useContext, useState } from 'react';
+import { useState } from 'react';
+import { NotificationContext } from './notificationContext';
 
 /**
  * Notification Context
  * Manages toast messages and global alerts across all screens.
  */
-const NotificationContext = createContext(null);
-
 export function NotificationProvider({ children }) {
   const [notification, setNotification] = useState(null);
 
@@ -41,15 +40,4 @@ export function NotificationProvider({ children }) {
       )}
     </NotificationContext.Provider>
   );
-}
-
-/**
- * Custom hook to consume notification alerts in any component
- */
-export function useNotification() {
-  const context = useContext(NotificationContext);
-  if (!context) {
-    throw new Error('useNotification must be used within a NotificationProvider');
-  }
-  return context;
 }

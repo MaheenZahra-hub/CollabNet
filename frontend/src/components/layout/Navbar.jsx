@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/authContext';
+import { useNotification } from '../../context/notificationContext';
+import Spinner from '../ui/Spinner';
 
 /**
  * Global Top Navigation Bar
@@ -8,6 +11,54 @@ import { Link } from 'react-router-dom';
 export default function Navbar() {
   // Tracks whether the mobile hamburger dropdown is open or closed
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const { user, userRole, logout } = useAuth();
+  const { showNotification } = useNotification();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+      setMobileOpen(false);
+      navigate('/auth', { replace: true });
+    } catch (error) {
+      showNotification(error?.message || 'Unable to sign out. Please try again.', 'error');
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const roleLabel = {
+    student: 'Student',
+    organization: 'Organization',
+    admin: 'Admin',
+  }[userRole] || 'Member';
+
+  const renderAuthActions = () => (
+    user ? (
+      <>
+        <div className="nav-user-summary" aria-label={`${roleLabel} account`}>
+          <span className="nav-user-email">{user.email || user.displayName || 'Account'}</span>
+          <span className="nav-user-role">{roleLabel}</span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={handleSignOut}
+          disabled={signingOut}
+        >
+          {signingOut && <Spinner size="small" inline label="Signing out" />}
+          {signingOut ? 'Signing Out...' : 'Sign Out'}
+        </button>
+      </>
+    ) : (
+      <>
+        <Link to="/login" className="btn btn-outline" onClick={() => setMobileOpen(false)}>Login / Sign In</Link>
+        <Link to="/auth" className="btn btn-primary" onClick={() => setMobileOpen(false)}>Join CollabNet</Link>
+      </>
+    )
+  );
 
   return (
     <header className="navbar">
@@ -26,12 +77,14 @@ export default function Navbar() {
           <a href="/#features" onClick={() => setMobileOpen(false)}>Features</a>
           <a href="/#how-it-works" onClick={() => setMobileOpen(false)}>How It Works</a>
           <a href="/#organizations" onClick={() => setMobileOpen(false)}>Organizations</a>
+          <div className="mobile-nav-actions">
+            {renderAuthActions()}
+          </div>
         </nav>
 
         {/* Authentication Quick Action Buttons */}
         <div className="nav-actions">
-          <Link to="/login" className="btn btn-outline">Log In</Link>
-          <Link to="/register-student" className="btn btn-primary">Get Started</Link>
+          {renderAuthActions()}
         </div>
 
         {/* Mobile Hamburger Toggle Button */}

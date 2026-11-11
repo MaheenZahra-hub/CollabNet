@@ -15,6 +15,21 @@ const formatPrivateKey = (key) => {
     .replace(/\\n/g, '\n');       // turns '\n' characters into real line breaks
 };
 
+const requiredEnvironmentVariables = [
+  'FIREBASE_PROJECT_ID',
+  'FIREBASE_CLIENT_EMAIL',
+  'FIREBASE_PRIVATE_KEY',
+];
+const missingEnvironmentVariables = requiredEnvironmentVariables.filter(
+  (name) => !process.env[name]?.trim()
+);
+
+if (missingEnvironmentVariables.length) {
+  throw new Error(
+    `Missing Firebase Admin configuration: ${missingEnvironmentVariables.join(', ')}.`
+  );
+}
+
 if (!admin.apps.length) {
   admin.initializeApp({
     credential: admin.credential.cert({
