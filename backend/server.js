@@ -4,6 +4,7 @@ import cors from "cors";
 
 import authRoutes from "./src/routes/authRoutes.js";
 import studentRoutes from "./src/routes/studentRoutes.js";
+import orgRoutes from "./src/routes/orgRoutes.js";
 import aiRoutes from "./src/routes/aiRoutes.js";
 
 const app = express();
@@ -23,6 +24,7 @@ app.get("/api/health", (req, res) => {
 // API endpoints
 app.use("/api/auth", authRoutes);
 app.use("/api/students", studentRoutes);
+app.use("/api/organizations", orgRoutes);
 app.use("/api/ai", aiRoutes);
 
 app.listen(PORT, () => {
