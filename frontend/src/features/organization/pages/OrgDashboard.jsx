@@ -1,54 +1,143 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import {
-  BriefcaseBusiness,
+  Archive,
+  BadgeCheck,
   CalendarDays,
   CalendarPlus,
+  Clock,
+  FileText,
+  GraduationCap,
+  Inbox,
+  Megaphone,
   Pencil,
   Plus,
-  UsersRound,
+  Users,
+  X,
 } from 'lucide-react';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
-import Badge from '../../../components/ui/Badge';
-import Spinner from '../../../components/ui/Spinner';
-import OrganizationAvatar from '../../../components/ui/OrganizationAvatar';
 import { getOrganizationProfile } from '../../../services/orgService';
+import './OrgDashboard.css';
 
 const tabs = [
-  { id: 'active', label: 'Active Postings' },
-  { id: 'drafts', label: 'Drafts' },
-  { id: 'past', label: 'Past Events' },
+  { id: 'active', label: 'Active Postings', countKey: 'activePostingsCount', icon: CalendarPlus },
+  { id: 'drafts', label: 'Drafts', countKey: 'draftsCount', icon: FileText },
+  { id: 'past', label: 'Past Events', countKey: 'pastEventsCount', icon: Archive },
 ];
 
 const emptyStates = {
   active: {
     title: 'No active events or opportunities yet.',
     description: 'Host workshops, launch hackathons, or recruit student developers to your society.',
+    icon: CalendarPlus,
   },
   drafts: {
     title: 'No drafts yet.',
     description: 'Event and opportunity drafts you create will be available here.',
+    icon: FileText,
   },
   past: {
-    title: 'No past events.',
+    title: 'No past events yet.',
     description: 'Completed events and closed opportunities will appear here.',
+    icon: Archive,
   },
 };
 
-function PostEventButton({ compact = false }) {
+const metrics = [
+  { label: 'Total Events Hosted', valueKey: 'eventsCount', icon: CalendarDays, tone: 'blue' },
+  { label: 'Active Opportunities', valueKey: 'activeOpportunitiesCount', icon: Megaphone, tone: 'violet' },
+  { label: 'Student Applicants', valueKey: 'applicantsCount', icon: Users, tone: 'green' },
+];
+
+function getCount(value) {
+  const count = Number(value);
+  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+}
+
+function getInitials(name) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase() || 'O';
+}
+
+function OrganizationAvatar({ imageUrl, name }) {
+  const [failedImageUrl, setFailedImageUrl] = useState('');
+  const showImage = imageUrl && failedImageUrl !== imageUrl;
+
+  return (
+    <div className="od-avatar" role="img" aria-label={`${name} avatar`}>
+      {showImage ? (
+        <img
+          src={imageUrl}
+          alt=""
+          className="od-avatar-img"
+          onError={() => setFailedImageUrl(imageUrl)}
+        />
+      ) : getInitials(name)}
+    </div>
+  );
+}
+
+function PostEventButton({ onClick, compact = false, variant = 'solid' }) {
   return (
     <button
       type="button"
-      className="btn btn-primary"
-      disabled
-      title="Event and opportunity posting will be available in a future update."
-      style={{ opacity: 0.65, cursor: 'not-allowed', gap: '8px' }}
+      onClick={onClick}
+      className={`od-btn ${variant === 'light' ? 'od-btn-light' : 'od-btn-primary'}`}
     >
-      {compact ? <Plus size={16} aria-hidden="true" /> : <CalendarPlus size={18} aria-hidden="true" />}
-      Post New Event / Opportunity
-      {!compact && <span>(Coming soon)</span>}
+      <Plus size={compact ? 17 : 18} aria-hidden="true" />
+      {compact ? 'Post Event' : 'Post Event / Opportunity'}
     </button>
+  );
+}
+
+function LoadingPlaceholder({ className }) {
+  return <span aria-hidden="true" className={`od-skeleton ${className}`} />;
+}
+
+function PostEventModal({ onClose, closeButtonRef }) {
+  return (
+    <div
+      className="od-overlay"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="post-event-modal-title"
+        className="od-modal"
+      >
+        <button
+          ref={closeButtonRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Close dialog"
+          className="od-modal-close"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+        <div className="od-icon-circle od-icon-circle-lg">
+          <CalendarPlus size={28} aria-hidden="true" />
+        </div>
+        <h2 id="post-event-modal-title" className="od-modal-title">
+          Event creation is coming soon
+        </h2>
+        <p className="od-modal-text">
+          The event and opportunity posting flow is planned for Sprint 2. Check back soon to share your next opportunity with students.
+        </p>
+        <button type="button" onClick={onClose} className="od-btn od-btn-primary od-modal-action">
+          Got it
+        </button>
+      </section>
+    </div>
   );
 }
 
@@ -59,6 +148,9 @@ export default function OrgDashboard() {
   const [profileMissing, setProfileMissing] = useState(false);
   const [activeTab, setActiveTab] = useState('active');
   const [reloadCount, setReloadCount] = useState(0);
+  const [showPostEventModal, setShowPostEventModal] = useState(false);
+  const closeButtonRef = useRef(null);
+  const tabRefs = useRef({});
 
   useEffect(() => {
     let active = true;
@@ -92,122 +184,213 @@ export default function OrgDashboard() {
     };
   }, [reloadCount]);
 
+  useEffect(() => {
+    if (!showPostEventModal) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowPostEventModal(false);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    closeButtonRef.current?.focus();
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showPostEventModal]);
+
   const retry = () => setReloadCount((count) => count + 1);
+  const profileLoading = loading && !profile;
   const currentEmptyState = emptyStates[activeTab];
+  const displayName = profile?.organizationName || 'Organization';
+  const verificationStatus = String(profile?.verificationStatus || 'pending').toLowerCase();
+  const isVerified = verificationStatus === 'verified';
+  const EmptyStateIcon = currentEmptyState.icon;
 
   return (
     <>
       <Navbar />
-      <main className="section-container" style={{ padding: '48px 0 64px', minHeight: '65vh' }}>
-        {loading ? (
-          <Spinner label="Loading dashboard..." />
-        ) : error ? (
-          <section className="card" role="alert" style={{ padding: '32px', textAlign: 'center' }}>
-            <h1>Unable to load your organization dashboard</h1>
-            <p style={{ margin: '12px 0 20px', color: 'var(--gray)' }}>{error}</p>
-            <button type="button" className="btn btn-primary" onClick={retry}>Try again</button>
+      <main className="section-container od-main">
+        {profileMissing ? (
+          <Navigate to="/register-org" replace />
+        ) : error && !profile ? (
+          <section className="od-card od-error" role="alert">
+            <h1 className="od-error-title">Unable to load your organization dashboard</h1>
+            <p className="od-error-text">{error}</p>
+            <button type="button" onClick={retry} className="od-btn od-btn-primary">
+              Retry
+            </button>
           </section>
-        ) : profileMissing ? (
-          <section className="card" style={{ padding: '32px', textAlign: 'center' }}>
-            <h1>Organization profile not found</h1>
-            <p style={{ margin: '12px 0 20px', color: 'var(--gray)' }}>
-              Complete your organization profile to set up this dashboard.
-            </p>
-            <Link to="/register-org" className="btn btn-primary">Complete organization profile</Link>
-          </section>
-        ) : profile ? (
-          <>
-            <header className="flex flex-col gap-6 border-b border-slate-200 pb-8 md:flex-row md:items-center md:justify-between">
-              <div className="flex min-w-0 items-center gap-5">
-                <OrganizationAvatar
-                  imageUrl={profile.logoUrl}
-                  iconName={profile.avatarIcon}
-                  name={profile.organizationName || 'Organization'}
-                  size="large"
-                />
-                <div className="min-w-0">
-                  <div className="mb-2"><Badge>{profile.category || 'Organization'}</Badge></div>
-                  <h1 className="break-words text-3xl font-bold tracking-tight text-slate-900">
-                    {profile.organizationName}
-                  </h1>
-                  <p className="mt-1 text-sm text-slate-600">{profile.university}</p>
-                  {profile.tagline && <p className="mt-2 text-slate-700">{profile.tagline}</p>}
+        ) : profile || loading ? (
+          <div className="od-stack" aria-busy={profileLoading}>
+            {error && profile && (
+              <section className="od-card od-refresh-error" role="alert">
+                <p className="od-error-text">
+                  Your dashboard could not be refreshed. The last loaded information is still displayed. {error}
+                </p>
+                <button type="button" onClick={retry} className="od-btn od-btn-primary">
+                  Retry
+                </button>
+              </section>
+            )}
+            <header className="od-banner" aria-label="Organization profile">
+              <div className="od-banner-identity">
+                {profileLoading ? (
+                  <LoadingPlaceholder className="od-skeleton-avatar" />
+                ) : (
+                  <OrganizationAvatar imageUrl={profile.logoUrl} name={displayName} />
+                )}
+                <div className="od-banner-info">
+                  <div className="od-title-row">
+                    {profileLoading ? (
+                      <LoadingPlaceholder className="od-skeleton-name" />
+                    ) : (
+                      <h1 className="od-name">{displayName}</h1>
+                    )}
+                    {profileLoading ? (
+                      <LoadingPlaceholder className="od-skeleton-status" />
+                    ) : (
+                      <span className={`od-status ${isVerified ? 'is-verified' : 'is-pending'}`}>
+                        {isVerified ? <BadgeCheck size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}
+                        {isVerified ? 'Verified' : 'Pending Verification'}
+                      </span>
+                    )}
+                  </div>
+                  {!profileLoading && profile.tagline && <p className="od-tagline">{profile.tagline}</p>}
+                  <div className="od-meta">
+                    {profileLoading ? (
+                      <>
+                        <LoadingPlaceholder className="od-skeleton-category" />
+                        <LoadingPlaceholder className="od-skeleton-university" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="od-pill">{profile.category || 'Organization'}</span>
+                        <span className="od-university">
+                          <GraduationCap size={16} aria-hidden="true" />
+                          <span className="od-truncate">{profile.university || 'University not provided'}</span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {!profileLoading && profile.about && <p className="od-about">{profile.about}</p>}
                 </div>
               </div>
-              <Link to="/register-org" className="btn btn-outline shrink-0" style={{ gap: '8px' }}>
-                <Pencil size={15} aria-hidden="true" />
-                Edit Club Profile
-              </Link>
+              <div className="od-banner-actions">
+                <Link to="/register-org" className="od-btn od-btn-ghost">
+                  <Pencil size={16} aria-hidden="true" />
+                  Edit Club Profile
+                </Link>
+                <PostEventButton variant="light" onClick={() => setShowPostEventModal(true)} />
+              </div>
             </header>
 
-            <section aria-label="Organization metrics" className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {[
-                { label: 'Total Events Hosted', icon: CalendarDays },
-                { label: 'Active Opportunities', icon: BriefcaseBusiness },
-                { label: 'Student Inquiries / Applicants', icon: UsersRound },
-              ].map(({ label, icon: Icon }) => (
-                <article key={label} className="card flex items-center gap-4 p-5">
-                  <span className="rounded-xl bg-blue-50 p-3 text-blue-700">
-                    <Icon size={21} aria-hidden="true" />
+            <section aria-label="Organization metrics" className="od-metrics">
+              {metrics.map(({ label, valueKey, icon: Icon, tone }) => (
+                <article key={valueKey} className="od-metric" aria-busy={profileLoading}>
+                  <span className={`od-metric-icon tone-${tone}`}>
+                    <Icon size={24} aria-hidden="true" />
                   </span>
-                  <div>
-                    <p className="text-sm text-slate-600">{label}</p>
-                    <p className="text-2xl font-bold text-slate-900">0</p>
+                  <div className="od-metric-body">
+                    {profileLoading ? (
+                      <LoadingPlaceholder className="od-skeleton-metric-value" />
+                    ) : (
+                      <p className="od-metric-value">{getCount(profile[valueKey])}</p>
+                    )}
+                    <p className="od-metric-label">{label}</p>
                   </div>
                 </article>
               ))}
             </section>
 
-            <section className="mt-10">
-              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900">Events &amp; opportunities</h2>
-                  <p className="mt-1 text-sm text-slate-600">Manage your organization&apos;s campus postings.</p>
-                </div>
-                <PostEventButton />
+            <section aria-labelledby="postings-heading" className="od-card" aria-busy={profileLoading}>
+              <div className="od-card-head">
+                <h2 id="postings-heading" className="od-card-title">Events &amp; opportunities</h2>
+                <p className="od-card-sub">Manage your organization&apos;s campus postings.</p>
               </div>
 
-              <div className="border-b border-slate-200" role="tablist" aria-label="Organization postings">
-                {tabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    id={`organization-tab-${tab.id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === tab.id}
-                    aria-controls="organization-tab-panel"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`mr-6 border-b-2 px-1 py-3 text-sm font-semibold transition-colors ${
-                      activeTab === tab.id
-                        ? 'border-blue-600 text-blue-700'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="od-tabs-wrap">
+                <div className="od-tabs" role="tablist" aria-label="Organization postings">
+                  {tabs.map((tab) => {
+                    const selected = activeTab === tab.id;
+                    const TabIcon = tab.icon;
+                    return (
+                      <button
+                        key={tab.id}
+                        id={`organization-tab-${tab.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-controls="organization-tab-panel"
+                        tabIndex={selected ? 0 : -1}
+                        ref={(element) => {
+                          tabRefs.current[tab.id] = element;
+                        }}
+                        onClick={() => setActiveTab(tab.id)}
+                        onKeyDown={(event) => {
+                          const currentIndex = tabs.findIndex((item) => item.id === tab.id);
+                          let nextIndex;
+
+                          if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+                          else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+                          else if (event.key === 'Home') nextIndex = 0;
+                          else if (event.key === 'End') nextIndex = tabs.length - 1;
+                          else return;
+
+                          event.preventDefault();
+                          const nextTab = tabs[nextIndex];
+                          setActiveTab(nextTab.id);
+                          tabRefs.current[nextTab.id]?.focus();
+                        }}
+                        className={`od-tab ${selected ? 'is-active' : ''}`}
+                      >
+                        <TabIcon size={16} aria-hidden="true" />
+                        {tab.label}
+                        <span className="od-count">
+                          {profileLoading
+                            ? <LoadingPlaceholder className="od-skeleton-count" />
+                            : getCount(profile[tab.countKey])}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div
                 id="organization-tab-panel"
                 role="tabpanel"
                 aria-labelledby={`organization-tab-${activeTab}`}
-                className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center"
+                className="od-empty"
               >
-                <CalendarPlus className="mx-auto mb-4 text-slate-400" size={36} aria-hidden="true" />
-                <h3 className="text-lg font-semibold text-slate-900">{currentEmptyState.title}</h3>
-                <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">{currentEmptyState.description}</p>
-                {activeTab === 'active' && (
-                  <div className="mt-5">
-                    <PostEventButton compact />
-                  </div>
-                )}
+                <div className="od-icon-circle od-icon-circle-lg">
+                  <EmptyStateIcon size={30} aria-hidden="true" />
+                </div>
+                <h3 className="od-empty-title">{currentEmptyState.title}</h3>
+                <p className="od-empty-text">{currentEmptyState.description}</p>
+                <PostEventButton compact onClick={() => setShowPostEventModal(true)} />
               </div>
             </section>
-          </>
+
+            <section aria-labelledby="applications-heading" className="od-card">
+              <div className="od-card-head">
+                <h2 id="applications-heading" className="od-card-title">Recent Student Applications</h2>
+                <p className="od-card-sub">Students who apply to your opportunities will show up here.</p>
+              </div>
+              <div className="od-empty od-empty-compact">
+                <div className="od-icon-circle">
+                  <Inbox size={24} aria-hidden="true" />
+                </div>
+                <p className="od-empty-title od-empty-title-sm">No applications yet</p>
+              </div>
+            </section>
+          </div>
         ) : null}
       </main>
       <Footer />
+      {showPostEventModal && (
+        <PostEventModal
+          onClose={() => setShowPostEventModal(false)}
+          closeButtonRef={closeButtonRef}
+        />
+      )}
     </>
   );
 }

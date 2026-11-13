@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
 import { useNotification } from '../../context/notificationContext';
 import Spinner from '../ui/Spinner';
@@ -15,6 +15,17 @@ export default function Navbar() {
   const { user, userRole, logout } = useAuth();
   const { showNotification } = useNotification();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.pathname !== '/' || !location.hash) return;
+
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+  }, [location.hash, location.pathname]);
+
+  const activeSection = location.pathname === '/'
+    ? (location.hash.slice(1) || 'home')
+    : null;
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -72,11 +83,56 @@ export default function Navbar() {
         {/* Desktop & Mobile Navigation Links */}
         <nav className={`nav-links ${mobileOpen ? 'open' : ''}`}>
           {/* Close menu when any section link is clicked on mobile */}
-          <a href="/#home" className="active" onClick={() => setMobileOpen(false)}>Home</a>
-          <a href="/#about" onClick={() => setMobileOpen(false)}>About</a>
-          <a href="/#features" onClick={() => setMobileOpen(false)}>Features</a>
-          <a href="/#how-it-works" onClick={() => setMobileOpen(false)}>How It Works</a>
-          <a href="/#organizations" onClick={() => setMobileOpen(false)}>Organizations</a>
+          {userRole === 'organization' && (
+            <Link
+              to="/org-dashboard"
+              className={location.pathname === '/org-dashboard' ? 'active' : undefined}
+              aria-current={location.pathname === '/org-dashboard' ? 'page' : undefined}
+              onClick={() => setMobileOpen(false)}
+            >
+              Dashboard
+            </Link>
+          )}
+          <Link
+            to="/#home"
+            className={activeSection === 'home' ? 'active' : undefined}
+            aria-current={activeSection === 'home' ? 'page' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            Home
+          </Link>
+          <Link
+            to="/#about"
+            className={activeSection === 'about' ? 'active' : undefined}
+            aria-current={activeSection === 'about' ? 'location' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            About
+          </Link>
+          <Link
+            to="/#features"
+            className={activeSection === 'features' ? 'active' : undefined}
+            aria-current={activeSection === 'features' ? 'location' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            Features
+          </Link>
+          <Link
+            to="/#how-it-works"
+            className={activeSection === 'how-it-works' ? 'active' : undefined}
+            aria-current={activeSection === 'how-it-works' ? 'location' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            How It Works
+          </Link>
+          <Link
+            to="/#organizations"
+            className={activeSection === 'organizations' ? 'active' : undefined}
+            aria-current={activeSection === 'organizations' ? 'location' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            Organizations
+          </Link>
           <div className="mobile-nav-actions">
             {renderAuthActions()}
           </div>

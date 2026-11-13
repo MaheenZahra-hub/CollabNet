@@ -1,5 +1,7 @@
 import api from './api';
 
+let organizationProfileRequest;
+
 const request = async (operation) => {
   try {
     const response = await operation();
@@ -19,7 +21,14 @@ const request = async (operation) => {
 };
 
 export function getOrganizationProfile() {
-  return request(() => api.get('/organizations/profile'));
+  if (!organizationProfileRequest) {
+    organizationProfileRequest = request(() => api.get('/organizations/profile'))
+      .finally(() => {
+        organizationProfileRequest = undefined;
+      });
+  }
+
+  return organizationProfileRequest;
 }
 
 export function saveOrganizationProfile(profileData) {
