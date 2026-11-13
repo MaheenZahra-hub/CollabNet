@@ -46,16 +46,14 @@ export const getMatches = async (req, res) => {
       }
     }
 
-    // Build the compatibility prompt
-    const prompt = buildMatchingPrompt({
-      student1,
-      student2,
-    });
-
-    // Generate compatibility analysis
+    const prompt = buildMatchingPrompt({ student1, student2 });
     const result = await generateJSON(prompt);
 
-    // Determine the expected compatibility tier
+    // Validate response object before accessing its properties
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
+      throw new Error("Gemini returned an invalid matching response.");
+    }
+
     const expectedTier =
       result.matchScore >= 75
         ? "High"
@@ -63,11 +61,8 @@ export const getMatches = async (req, res) => {
           ? "Moderate"
           : "Low";
 
-    // Validate Gemini's response
+    // Validate Gemini response fields
     if (
-      !result ||
-      typeof result !== "object" ||
-      Array.isArray(result) ||
       !Number.isInteger(result.matchScore) ||
       result.matchScore < 0 ||
       result.matchScore > 100 ||
@@ -90,14 +85,20 @@ export const getMatches = async (req, res) => {
   } catch (error) {
     console.error("Error generating teammate compatibility:", error);
 
-    const statusCode = error.status === 429 ? 429 : 500;
+    const statusCode = [429, 502, 503].includes(error.status)
+      ? error.status
+      : 500;
 
     return res.status(statusCode).json({
       success: false,
       error:
         statusCode === 429
           ? "Gemini API rate limit reached. Please try again later."
-          : "Unable to generate teammate compatibility at this time.",
+          : statusCode === 503
+            ? "Gemini service is temporarily unavailable. Please try again later."
+            : statusCode === 502
+              ? "Gemini returned an invalid response. Please try again."
+              : "Unable to generate teammate compatibility at this time.",
     });
   }
 };
