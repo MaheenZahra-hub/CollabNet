@@ -82,7 +82,6 @@ button {
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
-
 .nav-container {
   height: 74px;
   display: flex;
@@ -146,6 +145,32 @@ button {
   display: flex;
   align-items: center;
   gap: 9px;
+}
+
+.nav-user-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.nav-user-email {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--dark-gray);
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-user-role {
+  color: var(--gray);
+  font-size: 10px;
+}
+
+.mobile-nav-actions {
+  display: none;
 }
 
 /* Mobile hamburger trigger (hidden on desktop) */
@@ -1012,9 +1037,10 @@ button {
 }
 
 .form-group input,
-.form-group select {
+.form-group select,
+.form-group textarea {
   width: 100%;
-  height: 44px;
+  min-height: 44px;
   padding: 0 13px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1026,19 +1052,57 @@ button {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+.form-group textarea {
+  min-height: 132px;
+  padding: 11px 13px;
+  resize: vertical;
+}
+
 .form-group input::placeholder {
   color: #b0bac7;
 }
 
 .form-group input:focus,
-.form-group select:focus {
+.form-group select:focus,
+.form-group textarea:focus {
   border-color: var(--blue);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
 }
 
+.form-group input.field-invalid,
+.form-group select.field-invalid,
+.form-group textarea.field-invalid,
+.form-group input[aria-invalid="true"],
+.form-group select[aria-invalid="true"],
+.form-group textarea[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.form-group input.field-invalid:focus,
+.form-group select.field-invalid:focus,
+.form-group textarea.field-invalid:focus,
+.form-group input[aria-invalid="true"]:focus,
+.form-group select[aria-invalid="true"]:focus,
+.form-group textarea[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
 .form-group small {
   color: var(--light-gray);
-  font-size: 9px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.field-error,
+.form-error {
+  color: #b91c1c !important;
+  font-size: 12px !important;
+  line-height: 1.5;
+}
+
+.form-hint {
+  color: var(--gray) !important;
+  font-size: 11px !important;
   line-height: 1.5;
 }
 
@@ -1055,6 +1119,11 @@ button {
   margin-top: 1px;
   accent-color: var(--blue);
   cursor: pointer;
+}
+
+.form-checkbox input[aria-invalid="true"] {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
 }
 
 .form-checkbox label {
@@ -1082,6 +1151,12 @@ button {
   font-size: 12px;
 }
 
+.auth-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+  transform: none;
+}
+
 .auth-switch {
   margin-top: 24px;
   text-align: center;
@@ -1096,6 +1171,85 @@ button {
 
 .auth-switch a:hover {
   text-decoration: underline;
+}
+
+.auth-back-link {
+  display: inline-block;
+  margin-bottom: 22px;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.auth-back-link:hover {
+  text-decoration: underline;
+}
+
+.auth-entry-container {
+  max-width: 720px;
+}
+
+.auth-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.auth-choice-card {
+  display: flex;
+  min-height: 215px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.auth-choice-card h3 {
+  color: var(--black);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.auth-choice-card p {
+  margin-top: 5px;
+  color: var(--gray);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.auth-choice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--blue-light);
+  color: var(--blue);
+}
+
+.auth-choice-organization .auth-choice-icon {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.auth-choice-login {
+  grid-column: 1 / -1;
+  min-height: auto;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+
+.auth-choice-action {
+  margin-top: auto;
+}
+
+.auth-choice-login .auth-choice-action {
+  margin-top: 0;
 }
 
 /* Password reveal input with absolute button position */
@@ -1198,6 +1352,17 @@ button {
   .auth-form-section {
     padding: 70px 30px;
   }
+  .auth-choice-grid {
+    grid-template-columns: 1fr;
+  }
+  .auth-choice-login {
+    grid-column: auto;
+    display: flex;
+    align-items: flex-start;
+  }
+  .auth-choice-login .auth-choice-action {
+    margin-top: auto;
+  }
 }
 
 /* ==========================================================================
@@ -1227,6 +1392,26 @@ button {
     background: white;
     padding: 20px;
     border-bottom: 1px solid var(--border);
+  }
+  .mobile-nav-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .mobile-nav-actions .nav-user-summary {
+    align-items: flex-start;
+    padding: 4px 0;
+  }
+  .mobile-nav-actions .nav-user-email {
+    max-width: 100%;
+  }
+  .mobile-nav-actions .btn {
+    width: 100%;
   }
   .mobile-menu-btn {
     display: block;

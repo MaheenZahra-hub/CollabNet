@@ -4,14 +4,15 @@
  * Maps both clean URLs and explicit feature paths for Student and AI Hub modules.
  */
 
-import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
 
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
+import AuthEntry from './features/auth/pages/AuthEntry';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
+import RegisterOrg from './features/auth/pages/RegisterOrg';
 import Login from './features/auth/pages/Login';
 
 // Protected Views
@@ -27,7 +28,9 @@ export default function AppRoutes() {
     <Routes>
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/auth" element={<AuthEntry />} />
       <Route path="/register-student" element={<RegisterStudent />} />
+      <Route path="/register-org" element={<RegisterOrg />} />
       <Route path="/login" element={<Login />} />
 
       {/* Protected Routes */}
