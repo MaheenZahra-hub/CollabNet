@@ -1,16 +1,29 @@
-router.post('/match', verifyToken, matchController.getMatches);
-router.post('/roadmap', verifyToken, roadmapController.generateRoadmap);
+import express from "express";
+import rateLimit from "express-rate-limit";
 
-const rateLimit = require('express-rate-limit');
+import verifyToken from "../middleware/authMiddleware.js";
+import { getMatches } from "../controllers/matchController.js";
+import { generateRoadmap } from "../controllers/roadmapController.js";
+
+const router = express.Router();
 
 // Limit each IP to 15 AI requests every 15 minutes
 const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 15,
-  message: { error: 'Too many AI requests. Please try again later.' },
+  message: {
+    success: false,
+    error: "Too many AI requests. Please try again later.",
+  },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-// Apply rate limiter to all AI generation routes
+// Apply rate limiting before the routes
 router.use(aiLimiter);
+
+// AI endpoints
+router.post("/match", verifyToken, getMatches);
+router.post("/roadmap", verifyToken, generateRoadmap);
+
+export default router;

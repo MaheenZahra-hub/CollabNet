@@ -32,3 +32,9 @@ Thumbs.db
 *serviceAccountKey*.json
 backend/src/config/serviceAccountKey.json
 *firebase-adminsdk*.json
+
+
+# Temporary local Gemini tests
+backend/test-gemini.js
+backend/test-matching.js
+backend/test-roadmap.js
