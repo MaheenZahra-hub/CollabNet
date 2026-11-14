@@ -365,7 +365,7 @@ export default function RegisterStudent() {
 
           {/* Quick link to login view */}
           <div className="auth-switch">
-            Already have an account? <Link to="/login">Login / Sign In</Link>
+            Already have an account? <Link to="/login">Sign In</Link>
             <br />
             <Link to="/register-org">Register an organization</Link>
           </div>

@@ -12,6 +12,7 @@ import {
 } from '../../../utils/constants';
 import { validateStudentOnboarding } from '../../../utils/formValidation';
 import Spinner from '../../../components/ui/Spinner';
+import Navbar from '../../../components/layout/Navbar';
 import SkillTagInput from '../components/SkillTagInput';
 import InterestSelector from '../components/InterestSelector';
 
@@ -175,8 +176,10 @@ export default function StudentOnboarding() {
   }
 
   return (
-    <div className="onboarding-page">
-      <div className="onboarding-container">
+    <>
+      <Navbar />
+      <div className="onboarding-page">
+        <div className="onboarding-container">
         {/* Top Brand Bar */}
         <div className="onboarding-topbar">
           <Link to="/" className="logo">
@@ -490,7 +493,8 @@ export default function StudentOnboarding() {
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
