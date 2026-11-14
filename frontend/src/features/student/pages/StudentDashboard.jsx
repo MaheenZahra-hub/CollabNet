@@ -5,7 +5,7 @@ import Footer from '../../../components/layout/Footer';
 import Spinner from '../../../components/ui/Spinner';
 import Badge from '../../../components/ui/Badge';
 import { useAuth } from '../../../context/authContext';
-import { getStudentProfile } from '../../../services/studentService';
+import { getStudentProfile, getStudentFirestoreDoc } from '../../../services/studentService';
 
 export default function StudentDashboard() {
   const { currentUser } = useAuth();
@@ -26,10 +26,17 @@ export default function StudentDashboard() {
       try {
         setLoading(true);
         setError(null);
-        const result = await getStudentProfile(currentUser.uid);
-        if (isSubscribed && result.success) {
-          setProfile(result.data);
-        }
+        const [apiResult, firestoreDoc] = await Promise.allSettled([
+        getStudentProfile(currentUser.uid),
+        getStudentFirestoreDoc(currentUser.uid),
+      ]);
+      const mergedProfile = {
+        ...(apiResult.status === 'fulfilled' && apiResult.value?.success ? apiResult.value.data : {}),
+        ...(firestoreDoc.status === 'fulfilled' && firestoreDoc.value ? firestoreDoc.value : {}),
+      };
+      if (isSubscribed && Object.keys(mergedProfile).length > 0) {
+        setProfile(mergedProfile);
+      }
       } catch (err) {
         if (isSubscribed) {
           console.error('Failed to load student profile:', err);
@@ -49,7 +56,7 @@ export default function StudentDashboard() {
 
   const calculateCompletion = () => {
     if (!profile) return 30;
-    const fields = ['fullName', 'university', 'degree', 'gradYear', 'bio', 'skills'];
+    const fields = ['fullName', 'university', 'degree', 'graduationYear', 'bio', 'skills'];
     const completed = fields.filter((f) => {
       if (Array.isArray(profile[f])) return profile[f].length > 0;
       return Boolean(profile[f]);
@@ -110,7 +117,7 @@ export default function StudentDashboard() {
                   </div>
                 </div>
                 <Link
-                  to="/student/profile"
+                  to="/student-onboarding"
                   style={{ textDecoration: 'none', padding: '9px 18px', backgroundColor: '#D97706', color: '#FFFFFF', fontSize: '13px', fontWeight: 600, borderRadius: '12px', whiteSpace: 'nowrap' }}
                 >
                   Complete Profile →
@@ -131,7 +138,7 @@ export default function StudentDashboard() {
                   <span>•</span>
                   <span>{profile?.degree || 'Computer Science'}</span>
                   <span>•</span>
-                  <span style={{ color: '#94A3B8' }}>Class of {profile?.gradYear || '2027'}</span>
+                  <span style={{ color: '#94A3B8' }}>Class of {profile?.graduationYear || profile?.gradYear || '2027'}</span>
                 </div>
               </div>
 
@@ -184,7 +191,7 @@ export default function StudentDashboard() {
 
                 <div style={{ paddingTop: '14px', borderTop: '1px solid #F1F5F9' }}>
                   <Link
-                    to="/student/profile"
+                    to="/student-onboarding"
                     style={{ display: 'block', textAlign: 'center', textDecoration: 'none', padding: '10px 16px', backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', color: '#334155', fontSize: '12px', fontWeight: 700, borderRadius: '12px' }}
                   >
                     Edit Profile

@@ -123,3 +123,69 @@ export function validateInstagram(value) {
     ? ''
     : 'Enter a valid Instagram handle or an instagram.com URL.';
 }
+
+// --- Student Onboarding Validation & Sanitization ---
+
+export function normalizeUrl(value) {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  // Auto-prepend https:// only if user omitted protocol (e.g., "github.com/username")
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function validateGraduationYear(value) {
+  const num = Number(value);
+  const currentYear = new Date().getFullYear();
+  if (!value && value !== 0) return 'Graduation year is required.';
+  if (!Number.isInteger(num) || num < currentYear - 1 || num > currentYear + 8) {
+    return `Enter a valid graduation year between ${currentYear - 1} and ${currentYear + 8}.`;
+  }
+  return '';
+}
+
+export function validateSkillsList(skills) {
+  if (!Array.isArray(skills) || skills.length < 3) {
+    return 'Add at least 3 technical skills so AI matching can score your profile.';
+  }
+  if (skills.length > 25) {
+    return 'You can add up to 25 skills.';
+  }
+  return '';
+}
+
+export function validateStudentOnboarding(values) {
+  const errors = {
+    fullName: validatePersonName(values.fullName || ''),
+    university: validateRequiredText(values.university || '', 'University name', 2, 120),
+    degree: validateRequiredText(values.degree || '', 'Degree / Program', 2, 100),
+    semester: validateRequiredText(values.semester || '', 'Current semester / year', 2, 60),
+    graduationYear: validateGraduationYear(values.graduationYear),
+    skills: validateSkillsList(values.skills),
+    experience: validateOptionalText(values.experience || '', 'Experience summary', 1500),
+    bio: '',
+    githubUrl: '',
+    linkedinUrl: '',
+    portfolioUrl: '',
+  };
+
+  const rawBio = (values.bio || '').trim();
+  if (rawBio.length > 250) {
+    errors.bio = 'Short bio must be 250 characters or fewer.';
+  }
+
+  if (values.githubUrl?.trim()) {
+    errors.githubUrl = validateSocialUrl(normalizeUrl(values.githubUrl), 'GitHub URL', 'github.com');
+  }
+  if (values.linkedinUrl?.trim()) {
+    errors.linkedinUrl = validateSocialUrl(normalizeUrl(values.linkedinUrl), 'LinkedIn URL', 'linkedin.com');
+  }
+  if (values.portfolioUrl?.trim()) {
+    errors.portfolioUrl = validateHttpUrl(normalizeUrl(values.portfolioUrl), 'Portfolio URL');
+  }
+
+  return errors;
+}

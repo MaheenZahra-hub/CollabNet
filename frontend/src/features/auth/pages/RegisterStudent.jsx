@@ -153,8 +153,8 @@ export default function RegisterStudent() {
       await registerStudent(studentData);
       await login(studentData.email, studentData.password);
 
-      // Redirect authenticated student to their dashboard
-      navigate('/student-dashboard');
+      // Redirect newly registered student to complete their onboarding profile
+      navigate('/student-onboarding');
     } catch (err) {
       // Capture error response message from backend error handler
       const message = err?.response?.data?.message || err.message || 'Registration failed';
@@ -365,7 +365,7 @@ export default function RegisterStudent() {
 
           {/* Quick link to login view */}
           <div className="auth-switch">
-            Already have an account? <Link to="/login">Login / Sign In</Link>
+            Already have an account? <Link to="/login">Sign In</Link>
             <br />
             <Link to="/register-org">Register an organization</Link>
           </div>
