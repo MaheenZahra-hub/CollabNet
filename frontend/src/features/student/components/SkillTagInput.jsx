@@ -29,7 +29,7 @@ export default function SkillTagInput({ skills = [], onChange, error }) {
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault(); // Prevents accidental form submission & trailing comma
+      e.preventDefault();
       if (inputValue.trim()) {
         addSkill(inputValue);
       }
@@ -54,39 +54,25 @@ export default function SkillTagInput({ skills = [], onChange, error }) {
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <label htmlFor="skill-tag-input" className="block text-sm font-medium text-slate-200">
-          Technical Skills <span className="text-rose-400">*</span>
+    <div className="form-group">
+      <div className="onboarding-label-row">
+        <label htmlFor="skill-tag-input">
+          Technical Skills <span className="onboarding-required">*</span>
         </label>
-        <span
-          className={`text-xs font-medium ${
-            skills.length >= 3 ? 'text-emerald-400' : 'text-amber-400'
-          }`}
-        >
+        <span className={`onboarding-counter ${skills.length >= 3 ? 'is-valid' : 'is-warn'}`}>
           {skills.length} / 3 minimum added
         </span>
       </div>
 
-      {/* Tag Container + Input */}
-      <div
-        className={`flex flex-wrap items-center gap-2 rounded-xl border bg-slate-900/70 p-2.5 transition focus-within:ring-2 ${
-          error
-            ? 'border-rose-500/70 focus-within:ring-rose-500/30'
-            : 'border-slate-700/80 focus-within:border-indigo-500 focus-within:ring-indigo-500/20'
-        }`}
-      >
+      <div className={`skill-box ${error ? 'field-invalid' : ''}`}>
         {skills.map((skill) => (
-          <span
-            key={skill}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1 text-xs font-medium text-indigo-200"
-          >
+          <span key={skill} className="skill-chip">
             {skill}
             <button
               type="button"
               onClick={() => removeSkill(skill)}
               aria-label={`Remove ${skill}`}
-              className="rounded-full p-0.5 text-indigo-300 transition hover:bg-indigo-500/30 hover:text-white"
+              className="skill-chip-remove"
             >
               ×
             </button>
@@ -107,20 +93,19 @@ export default function SkillTagInput({ skills = [], onChange, error }) {
               ? 'Type a skill (e.g., React) and press Enter or comma...'
               : 'Add another skill...'
           }
-          className="min-w-[200px] flex-1 bg-transparent px-1.5 py-1 text-sm text-slate-100 placeholder-slate-500 focus:outline-none"
+          className="skill-inline-input"
         />
       </div>
 
-      {/* Interactive Suggestion Pills */}
       {availableSuggestions.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400">Quick add:</span>
+        <div className="skill-suggestions">
+          <span className="skill-suggestions-label">Quick add:</span>
           {availableSuggestions.map((suggestion) => (
             <button
               key={suggestion}
               type="button"
               onClick={() => addSkill(suggestion)}
-              className="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-indigo-500/50 hover:bg-indigo-500/15 hover:text-indigo-200"
+              className="skill-suggestion-pill"
             >
               + {suggestion}
             </button>
@@ -129,9 +114,9 @@ export default function SkillTagInput({ skills = [], onChange, error }) {
       )}
 
       {error && (
-        <p className="text-xs text-rose-400" role="alert">
+        <small className="field-error" role="alert">
           {error}
-        </p>
+        </small>
       )}
     </div>
   );
