@@ -22,6 +22,7 @@ import CareerRoadmap from './features/ai-hub/pages/CareerRoadmap';
 import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
+import StudentOnboarding from './features/student/pages/StudentOnboarding';
 
 export default function AppRoutes() {
   return (
@@ -37,6 +38,11 @@ export default function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         {/* Student Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['student']} />}>
+        
+          {/* Student Onboarding */}
+          <Route path="/student-onboarding" element={<StudentOnboarding />} />
+          <Route path="/student/onboarding" element={<StudentOnboarding />} />
+
           {/* Dashboard routes */}
           <Route path="/student-dashboard" element={<StudentDashboard />} />
           <Route path="/student/dashboard" element={<StudentDashboard />} />

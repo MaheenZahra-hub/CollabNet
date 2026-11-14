@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { getMyOrganizationApplication } from '../../../services/orgService';
+import { auth } from '../../../config/firebase';
+import { getStudentFirestoreDoc } from '../../../services/studentService';
 import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../utils/formValidation';
 
 export default function Login() {
@@ -78,7 +80,13 @@ export default function Login() {
       } else if (role === 'organization') {
         navigate('/org-dashboard');
       } else if (role === 'student') {
-        navigate('/student-dashboard');
+        const uid = auth.currentUser?.uid;
+        const studentDoc = uid ? await getStudentFirestoreDoc(uid) : null;
+        if (studentDoc?.profileCompleted && Array.isArray(studentDoc?.skills) && studentDoc.skills.length >= 3) {
+          navigate('/student-dashboard');
+        } else {
+          navigate('/student-onboarding');
+        }
       } else {
         try {
           const application = await getMyOrganizationApplication();

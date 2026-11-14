@@ -1506,3 +1506,356 @@ button {
     gap: 12px;
   }
 }
+
+/* ==========================================================================
+   STUDENT ONBOARDING PAGE
+   Matches CollabNet light theme tokens (--blue, --off-white, --border).
+   ========================================================================== */
+.onboarding-page {
+  min-height: 100vh;
+  background: radial-gradient(circle at 88% 12%, rgba(219, 234, 254, 0.65), transparent 32%),
+    var(--off-white);
+  padding: 40px 24px 80px;
+}
+
+.onboarding-container {
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.onboarding-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 32px;
+}
+
+.onboarding-header {
+  margin-bottom: 28px;
+}
+
+.onboarding-header h1 {
+  font-size: clamp(28px, 4vw, 38px);
+  font-weight: 800;
+  letter-spacing: -1.4px;
+  line-height: 1.15;
+  color: var(--black);
+}
+
+.onboarding-header h1 span {
+  color: var(--blue);
+}
+
+.onboarding-header p {
+  margin-top: 10px;
+  color: var(--gray);
+  font-size: 13.5px;
+  line-height: 1.7;
+  max-width: 640px;
+}
+
+.onboarding-alert-error {
+  margin-bottom: 20px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.onboarding-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.onboarding-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 30px 32px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.035);
+}
+
+.onboarding-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.onboarding-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--blue-light);
+  border: 1px solid var(--blue-border);
+  color: var(--blue);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.onboarding-card-header h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--black);
+}
+
+.onboarding-card-header p {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--gray);
+}
+
+.onboarding-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.onboarding-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.onboarding-col-span-2 {
+  grid-column: span 2;
+}
+
+.onboarding-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.onboarding-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onboarding-required {
+  color: #dc2626;
+}
+
+.onboarding-counter {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.onboarding-counter.is-valid {
+  color: #059669;
+}
+
+.onboarding-counter.is-warn {
+  color: #d97706;
+}
+
+.onboarding-counter.is-error {
+  color: #dc2626;
+}
+
+/* Dynamic Skill Tag Box */
+.skill-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--white);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.skill-box:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.skill-box.field-invalid {
+  border-color: #dc2626;
+}
+
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--blue-light);
+  border: 1px solid var(--blue-border);
+  color: var(--blue-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.skill-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--blue-dark);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.skill-chip-remove:hover {
+  background: var(--blue);
+  color: var(--white);
+}
+
+.skill-inline-input {
+  flex: 1;
+  min-width: 210px;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  min-height: 30px !important;
+  padding: 2px 4px !important;
+  font-size: 12.5px;
+  color: var(--black);
+  background: transparent;
+}
+
+.skill-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.skill-suggestions-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray);
+  margin-right: 2px;
+}
+
+.skill-suggestion-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--off-white);
+  color: var(--dark-gray);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.skill-suggestion-pill:hover {
+  border-color: var(--blue-border);
+  background: var(--blue-light);
+  color: var(--blue);
+}
+
+/* Interest Domain Multi-Select Pills */
+.domain-pills-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.domain-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--white);
+  color: var(--dark-gray);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.domain-pill:hover {
+  border-color: var(--blue-border);
+  background: var(--off-white);
+  color: var(--blue);
+}
+
+.domain-pill.is-selected {
+  border-color: var(--blue);
+  background: var(--blue-light);
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+
+/* Footer Action Bar */
+.onboarding-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 6px;
+}
+
+.onboarding-actions-note {
+  font-size: 11.5px;
+  color: var(--gray);
+}
+
+.onboarding-submit-btn {
+  min-width: 230px;
+  min-height: 46px;
+  font-size: 13px;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.onboarding-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.onboarding-loading-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--off-white);
+}
+
+@media (max-width: 720px) {
+  .onboarding-card {
+    padding: 22px 18px;
+  }
+  .onboarding-grid-2,
+  .onboarding-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .onboarding-col-span-2 {
+    grid-column: span 1;
+  }
+  .onboarding-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .onboarding-submit-btn {
+    width: 100%;
+  }
+}

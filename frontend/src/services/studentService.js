@@ -3,14 +3,80 @@
  * @description Client-side service methods for querying and updating student entities.
  */
 
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../config/firebase.js';
 import api from './api.js';
+import { normalizeText, normalizeUrl } from '../utils/formValidation.js';
 
 /**
- * Fetches the student document for the given Firebase UID.
+ * Fetches the student document for the given Firebase UID via backend API.
  * @param {string} uid - Firebase Auth user UID.
  * @returns {Promise<{success: boolean, data: object}>}
  */
 export const getStudentProfile = async (uid) => {
   const response = await api.get(`/students/${uid}`);
   return response.data;
+};
+
+/**
+ * Reads the student document directly from Firestore (used for onboarding hydration & routing checks).
+ * @param {string} uid
+ * @returns {Promise<object|null>}
+ */
+export const getStudentFirestoreDoc = async (uid) => {
+  if (!uid) return null;
+  const snap = await getDoc(doc(db, 'students', uid));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+};
+
+/**
+ * Creates or updates students/{user_uid} in Firestore with structured onboarding data.
+ * Uses { merge: true } so existing account fields or AI-generated artifacts are never overwritten.
+ * @param {string} uid - Authenticated Firebase user UID.
+ * @param {object} formData - Validated onboarding form fields.
+ */
+export const saveStudentOnboarding = async (uid, formData) => {
+  if (!uid) {
+    throw new Error('Authenticated user ID is required to save profile.');
+  }
+
+  const cleanFullName = normalizeText(formData.fullName);
+  const cleanUniversity = normalizeText(formData.university);
+  const cleanDegree = normalizeText(formData.degree);
+  const cleanSemester = normalizeText(formData.semester);
+  const cleanSkills = Array.from(
+    new Set(
+      (formData.skills || [])
+        .map((s) => normalizeText(String(s)))
+        .filter((s) => s.length > 0 && s.length <= 40)
+    )
+  );
+  const cleanInterests = Array.from(
+    new Set((formData.interests || []).map((i) => normalizeText(String(i))).filter(Boolean))
+  );
+
+  const payload = {
+    uid,
+    fullName: cleanFullName,
+    name: cleanFullName, // Preserves backward compatibility with RegisterStudent schema
+    university: cleanUniversity,
+    degree: cleanDegree,
+    semester: cleanSemester,
+    graduationYear: Number(formData.graduationYear),
+    skills: cleanSkills,
+    interests: cleanInterests,
+    experience: (formData.experience || '').trim(),
+    bio: (formData.bio || '').trim().slice(0, 250),
+    links: {
+      github: normalizeUrl(formData.githubUrl),
+      linkedin: normalizeUrl(formData.linkedinUrl),
+      portfolio: normalizeUrl(formData.portfolioUrl),
+    },
+    profileCompleted: true,
+    updatedAt: serverTimestamp(),
+  };
+
+  const studentRef = doc(db, 'students', uid);
+  await setDoc(studentRef, payload, { merge: true });
+  return payload;
 };

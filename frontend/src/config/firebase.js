@@ -5,7 +5,7 @@
  */
 
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { getAuth, setPersistence, browserSessionPersistence } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 // Reads Vite environment variables configured in frontend/.env.local
@@ -24,5 +24,10 @@ const app = initializeApp(firebaseConfig);
 // Export authentication and firestore services for client-side usage
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+
+// Scope auth session to the active browser session so closing the browser clears old test logins
+setPersistence(auth, browserSessionPersistence).catch((err) => {
+  console.error('Failed to configure Firebase session persistence:', err);
+});
 
 export default app;
