@@ -112,15 +112,27 @@ const normalizeInstagramValue = (value) => {
 };
 
 const sanitizeSocialLinks = (socialLinks = {}) => {
-  const website = normalizeText(socialLinks.website);
-  const linkedin = normalizeText(socialLinks.linkedin);
-  const instagram = normalizeText(socialLinks.instagram);
+  const sanitizedLinks = {};
+  if (Object.hasOwn(socialLinks, 'website')) {
+    const website = normalizeText(socialLinks.website);
+    sanitizedLinks.website = website && isHttpUrl(website) ? website : null;
+  }
+  if (Object.hasOwn(socialLinks, 'linkedin')) {
+    const linkedin = normalizeText(socialLinks.linkedin);
+    sanitizedLinks.linkedin = linkedin && isUrlForDomain(linkedin, 'linkedin.com') ? linkedin : null;
+  }
+  if (Object.hasOwn(socialLinks, 'instagram')) {
+    const instagram = normalizeText(socialLinks.instagram);
+    sanitizedLinks.instagram = instagram ? normalizeInstagramValue(instagram) : null;
+  }
+  for (const field of ['portfolioUrl', 'githubUrl', 'verificationUrl']) {
+    if (Object.hasOwn(socialLinks, field)) {
+      const value = normalizeText(socialLinks[field]);
+      sanitizedLinks[field] = value && isHttpUrl(value) ? value : null;
+    }
+  }
 
-  return {
-    website: website && isHttpUrl(website) ? website : null,
-    linkedin: linkedin && isUrlForDomain(linkedin, 'linkedin.com') ? linkedin : null,
-    instagram: instagram ? normalizeInstagramValue(instagram) : null,
-  };
+  return sanitizedLinks;
 };
 
 const sanitizeFocusAreas = (focusAreas) => {
@@ -154,7 +166,49 @@ const buildOrganizationPayload = (body = {}) => {
   const avatarIcon = normalizeText(body.avatarIcon);
 
   const errors = [];
-  for (const field of ['tagline', 'logoUrl', 'website', 'linkedin', 'instagram', 'avatarIcon']) {
+  const optionalTextFields = [
+    ['objectives', 'Organization objectives', 2000],
+    ['industry', 'Industry / domain', 120],
+    ['contactPersonName', 'Contact person name', 100],
+    ['contactPersonRole', 'Contact person role', 100],
+    ['city', 'City', 100],
+    ['country', 'Country', 100],
+    ['address', 'Physical address', 300],
+  ];
+  const optionalText = {};
+  for (const [field, label, maxLength] of optionalTextFields) {
+    const value = body[field];
+    if (value === undefined) continue;
+    if (value != null && typeof value !== 'string') {
+      errors.push(`${label} must be text.`);
+      continue;
+    }
+
+    const normalized = normalizeText(value);
+    if (normalized.length > maxLength) {
+      errors.push(`${label} must be ${maxLength} characters or fewer.`);
+    }
+    optionalText[field] = normalized;
+  }
+  const contactPhone = body.contactPhone == null ? '' : normalizeText(body.contactPhone);
+  if (body.contactPhone != null && typeof body.contactPhone !== 'string') {
+    errors.push('Contact phone number must be text.');
+  } else if (contactPhone) {
+    const digitCount = contactPhone.replace(/\D/g, '').length;
+    if (
+      contactPhone.length > 40
+      || !/^[+]?[\d\s().-]+$/.test(contactPhone)
+      || digitCount < 7
+      || digitCount > 15
+    ) {
+      errors.push('Enter a valid contact phone number with 7 to 15 digits and at most 40 characters.');
+    }
+  }
+
+  for (const field of [
+    'tagline', 'logoUrl', 'website', 'linkedin', 'instagram', 'avatarIcon',
+    'portfolioUrl', 'githubUrl', 'verificationUrl',
+  ]) {
     if (body[field] != null && typeof body[field] !== 'string') {
       errors.push(`${field} must be text.`);
     }
@@ -203,10 +257,22 @@ const buildOrganizationPayload = (body = {}) => {
   const socialLinkInput = body.socialLinks && typeof body.socialLinks === 'object' && !Array.isArray(body.socialLinks)
     ? body.socialLinks
     : {
-      website: body.website,
-      linkedin: body.linkedin,
-      instagram: body.instagram,
+      ...(body.website !== undefined && { website: body.website }),
+      ...(body.linkedin !== undefined && { linkedin: body.linkedin }),
+      ...(body.instagram !== undefined && { instagram: body.instagram }),
+      ...(body.portfolioUrl !== undefined && { portfolioUrl: body.portfolioUrl }),
+      ...(body.githubUrl !== undefined && { githubUrl: body.githubUrl }),
+      ...(body.verificationUrl !== undefined && { verificationUrl: body.verificationUrl }),
     };
+  if (body.socialLinks && typeof body.socialLinks === 'object' && !Array.isArray(body.socialLinks)) {
+    for (const field of [
+      'website', 'linkedin', 'instagram', 'portfolioUrl', 'githubUrl', 'verificationUrl',
+    ]) {
+      if (socialLinkInput[field] != null && typeof socialLinkInput[field] !== 'string') {
+        errors.push(`${field} must be text.`);
+      }
+    }
+  }
   const socialLinks = sanitizeSocialLinks(socialLinkInput);
 
   if (socialLinkInput.website && !socialLinks.website) {
@@ -228,6 +294,15 @@ const buildOrganizationPayload = (body = {}) => {
   if (socialLinkInput.instagram && !socialLinks.instagram) {
     errors.push('Instagram handle or URL is invalid.');
   }
+  for (const [field, label] of [
+    ['portfolioUrl', 'Portfolio URL'],
+    ['githubUrl', 'GitHub URL'],
+    ['verificationUrl', 'Organization registration / verification link'],
+  ]) {
+    if (socialLinkInput[field] && !socialLinks[field]) {
+      errors.push(`${label} must be a valid http or https URL.`);
+    }
+  }
 
   const submittedFocusAreas = body.focusAreas === undefined ? [] : body.focusAreas;
   const focusAreas = sanitizeFocusAreas(submittedFocusAreas);
@@ -248,6 +323,8 @@ const buildOrganizationPayload = (body = {}) => {
     category,
     university,
     contactEmail,
+    ...optionalText,
+    ...(body.contactPhone !== undefined && { contactPhone }),
     tagline: tagline || '',
     about,
     socialLinks,

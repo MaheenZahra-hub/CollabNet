@@ -209,7 +209,7 @@ export default function OrgDashboard() {
       <Navbar />
       <main className="section-container od-main">
         {profileMissing ? (
-          <Navigate to="/register-org" replace />
+          <Navigate to="/org/profile" replace />
         ) : error && !profile ? (
           <section className="od-card od-error" role="alert">
             <h1 className="od-error-title">Unable to load your organization dashboard</h1>
@@ -274,7 +274,7 @@ export default function OrgDashboard() {
                 </div>
               </div>
               <div className="od-banner-actions">
-                <Link to="/register-org" className="od-btn od-btn-ghost">
+                <Link to="/org/profile" className="od-btn od-btn-ghost">
                   <Pencil size={16} aria-hidden="true" />
                   Edit Club Profile
                 </Link>
