@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import OrganizationAvatar from '../../../components/ui/OrganizationAvatar';
 import organizationAvatarOptions from '../../../components/ui/organizationAvatarOptions';
 import Spinner from '../../../components/ui/Spinner';
@@ -46,6 +46,16 @@ const isValidUrl = (value) => {
   return !validateHttpUrl(value, 'URL');
 };
 
+const validatePhoneNumber = (value) => {
+  const phone = value.trim();
+  if (!phone) return '';
+  if (phone.length > 40) return 'Phone number must be 40 characters or fewer.';
+  const digits = phone.replace(/\D/g, '');
+  return /^[+]?[\d\s().-]+$/.test(phone) && digits.length >= 7 && digits.length <= 15
+    ? ''
+    : 'Enter a valid phone number, including country code if applicable.';
+};
+
 const normalizeInstagram = (value) => {
   if (!value) return '';
 
@@ -77,18 +87,69 @@ const defaultForm = {
   category: '',
   university: '',
   contactEmail: '',
+  contactPersonName: '',
+  contactPersonRole: '',
+  contactPhone: '',
   tagline: '',
   about: '',
+  objectives: '',
+  industry: '',
   website: '',
   linkedin: '',
   instagram: '',
+  portfolioUrl: '',
+  githubUrl: '',
+  verificationUrl: '',
+  city: '',
+  country: '',
+  address: '',
   logoUrl: '',
   avatarIcon: '',
   focusAreas: [],
 };
 
+function ProfileField({
+  name,
+  label,
+  value,
+  onChange,
+  onBlur,
+  error,
+  type = 'text',
+  placeholder,
+  maxLength,
+  multiline = false,
+  rows = 3,
+}) {
+  const errorId = `${name}-error`;
+  const Field = multiline ? 'textarea' : 'input';
+
+  return (
+    <div className="form-group">
+      <label htmlFor={name}>{label} (Optional)</label>
+      <Field
+        id={name}
+        name={name}
+        type={multiline ? undefined : type}
+        rows={multiline ? rows : undefined}
+        value={value}
+        onChange={onChange}
+        onBlur={onBlur}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        className={error ? 'field-invalid' : ''}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+      />
+      {error && <small id={errorId} className="field-error">{error}</small>}
+    </div>
+  );
+}
+
 export default function RegisterOrg() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isProfileRoute = location.pathname === '/org/profile';
   const { user, userRole, loading: authLoading, login, logout } = useAuth();
   const { showNotification } = useNotification();
   const [formData, setFormData] = useState(defaultForm);
@@ -97,6 +158,8 @@ export default function RegisterOrg() {
   const [accountExists, setAccountExists] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
+  const [profileLoadFailed, setProfileLoadFailed] = useState(false);
+  const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [savingMessage, setSavingMessage] = useState('');
   const [logoPreviewFailed, setLogoPreviewFailed] = useState(false);
@@ -116,8 +179,22 @@ export default function RegisterOrg() {
     if (name === 'contactEmail') return validateEmail(value);
     if (name === 'tagline') return validateOptionalText(value, 'Tagline', 120);
     if (name === 'about') return validateRequiredText(value, 'About / mission', 10, 2000);
-    if (name === 'website' || name === 'logoUrl') {
-      return validateHttpUrl(value, name === 'website' ? 'Website' : 'Logo URL');
+    if (name === 'objectives') return validateOptionalText(value, 'Objectives', 2000);
+    if (name === 'industry') return validateOptionalText(value, 'Industry / domain', 120);
+    if (name === 'contactPersonName') return validateOptionalText(value, 'Contact person name', 100);
+    if (name === 'contactPersonRole') return validateOptionalText(value, 'Contact person role', 100);
+    if (name === 'contactPhone') return validatePhoneNumber(value);
+    if (name === 'city' || name === 'country') return validateOptionalText(value, name === 'city' ? 'City' : 'Country', 100);
+    if (name === 'address') return validateOptionalText(value, 'Physical address', 300);
+    if (['website', 'logoUrl', 'portfolioUrl', 'githubUrl', 'verificationUrl'].includes(name)) {
+      const labels = {
+        website: 'Website',
+        logoUrl: 'Logo URL',
+        portfolioUrl: 'Portfolio URL',
+        githubUrl: 'GitHub URL',
+        verificationUrl: 'Organization verification link',
+      };
+      return validateHttpUrl(value, labels[name]);
     }
     if (name === 'linkedin') return validateSocialUrl(value, 'LinkedIn URL', 'linkedin.com');
     if (name === 'instagram') return validateInstagramHandle(value);
@@ -138,7 +215,9 @@ export default function RegisterOrg() {
   const validateForm = (values = formData, password = accountPassword) => {
     const fields = [
       'organizationName', 'category', 'university', 'contactEmail', 'tagline',
-      'about', 'website', 'linkedin', 'instagram', 'logoUrl', 'focusAreas',
+      'about', 'objectives', 'industry', 'contactPersonName', 'contactPersonRole',
+      'contactPhone', 'city', 'country', 'address', 'website', 'linkedin',
+      'instagram', 'portfolioUrl', 'githubUrl', 'verificationUrl', 'logoUrl', 'focusAreas',
     ];
     const errors = Object.fromEntries(fields.map((field) => [
       field,
@@ -161,11 +240,13 @@ export default function RegisterOrg() {
       }
 
       if (!user) {
+        setProfileLoadFailed(false);
         setLoadingProfile(false);
         return;
       }
 
       if (userRole !== 'organization') {
+        setProfileLoadFailed(false);
         setFormData((previous) => ({
           ...previous,
           contactEmail: previous.contactEmail || user.email || '',
@@ -174,26 +255,49 @@ export default function RegisterOrg() {
         return;
       }
 
+      setLoadingProfile(true);
+      setProfileLoadFailed(false);
       try {
         const response = await getOrganizationProfile();
         if (active && response?.success && response.data) {
+          setProfileLoadFailed(false);
+          setErrors((previous) => ({ ...previous, form: '' }));
           setFormData({
             organizationName: response.data.organizationName || '',
             category: response.data.category || '',
             university: response.data.university || '',
             contactEmail: response.data.contactEmail || user.email || '',
+            contactPersonName: response.data.contactPersonName || '',
+            contactPersonRole: response.data.contactPersonRole || '',
+            contactPhone: response.data.contactPhone || '',
             tagline: response.data.tagline || '',
             about: response.data.about || '',
+            objectives: response.data.objectives || '',
+            industry: response.data.industry || '',
             website: response.data.socialLinks?.website || '',
             linkedin: response.data.socialLinks?.linkedin || '',
             instagram: response.data.socialLinks?.instagram || '',
+            portfolioUrl: response.data.socialLinks?.portfolioUrl || '',
+            githubUrl: response.data.socialLinks?.githubUrl || '',
+            verificationUrl: response.data.socialLinks?.verificationUrl || '',
+            city: response.data.city || '',
+            country: response.data.country || '',
+            address: response.data.address || '',
             logoUrl: response.data.logoUrl || '',
             avatarIcon: response.data.avatarIcon || '',
             focusAreas: Array.isArray(response.data.focusAreas) ? response.data.focusAreas : [],
           });
         }
       } catch (error) {
-        if (active && error?.status !== 404) {
+        if (active && error?.status === 404) {
+          setProfileLoadFailed(false);
+          setErrors((previous) => ({ ...previous, form: '' }));
+          setFormData((previous) => ({
+            ...previous,
+            contactEmail: previous.contactEmail || user.email || '',
+          }));
+        } else if (active) {
+          setProfileLoadFailed(true);
           console.error('Organization profile load error:', error);
           setErrors((previous) => ({
             ...previous,
@@ -211,7 +315,7 @@ export default function RegisterOrg() {
     return () => {
       active = false;
     };
-  }, [user, authLoading, userRole]);
+  }, [user, authLoading, userRole, profileLoadAttempt]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -286,6 +390,12 @@ export default function RegisterOrg() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (saving) return;
+    if (userRole === 'organization' && profileLoadFailed) {
+      const message = 'Reload your saved organization profile before saving changes.';
+      setErrors((previous) => ({ ...previous, form: message }));
+      showNotification(message, 'error');
+      return;
+    }
     if ((user || auth.currentUser) && userRole !== 'organization') {
       const message = 'You are signed in with a non-organization account. Sign out before creating a new organization account.';
       setErrors((previous) => ({ ...previous, form: message }));
@@ -313,11 +423,22 @@ export default function RegisterOrg() {
         category: formData.category,
         university: normalizeText(formData.university),
         contactEmail: normalizeEmail(formData.contactEmail),
+        contactPersonName: normalizeText(formData.contactPersonName),
+        contactPersonRole: normalizeText(formData.contactPersonRole),
+        contactPhone: formData.contactPhone.trim(),
         tagline: normalizeText(formData.tagline),
         about: formData.about.trim(),
+        objectives: formData.objectives.trim(),
+        industry: normalizeText(formData.industry),
         website: formData.website.trim(),
         linkedin: formData.linkedin.trim(),
         instagram: normalizeInstagram(formData.instagram),
+        portfolioUrl: formData.portfolioUrl.trim(),
+        githubUrl: formData.githubUrl.trim(),
+        verificationUrl: formData.verificationUrl.trim(),
+        city: normalizeText(formData.city),
+        country: normalizeText(formData.country),
+        address: formData.address.trim(),
         logoUrl: formData.logoUrl.trim(),
         avatarIcon: formData.avatarIcon,
         focusAreas: formData.focusAreas,
@@ -422,7 +543,10 @@ export default function RegisterOrg() {
         <div className="auth-form-container" style={{ maxWidth: '820px' }}>
           <Link className="auth-back-link" to="/auth">← Back to account options</Link>
           <div className="auth-heading">
-            <h2>{userRole === 'organization' ? 'Complete your organization profile' : 'Create an organization account'}</h2>
+            <h2>{userRole === 'organization'
+              ? (isProfileRoute ? 'Edit your organization profile' : 'Complete your organization profile')
+              : 'Create an organization account'}
+            </h2>
             <p>
               {userRole === 'organization'
                 ? 'Share the essentials that help students understand and engage with your organization.'
@@ -430,7 +554,22 @@ export default function RegisterOrg() {
             </p>
           </div>
 
-          {errors.form && (
+          {profileLoadFailed && (
+            <div className="form-error" role="alert" style={{ marginBottom: '16px' }}>
+              {errors.form || 'Unable to load your saved organization profile.'}
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setProfileLoadAttempt((attempt) => attempt + 1)}
+                disabled={loadingProfile || saving}
+                style={{ display: 'block', marginTop: '10px' }}
+              >
+                Retry loading profile
+              </button>
+            </div>
+          )}
+
+          {errors.form && !profileLoadFailed && (
             <div className="form-error" role="alert" style={{ marginBottom: '16px' }}>
               {errors.form}
               {accountExists && <Link to="/login" style={{ display: 'block', marginTop: '8px', color: '#2563eb' }}>Sign in to your account</Link>}
@@ -456,6 +595,9 @@ export default function RegisterOrg() {
             </div>
           ) : (
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Organization identity
+              </h3>
               <div className="form-group">
                 <label htmlFor="organizationName">Organization Name</label>
                 <input
@@ -474,6 +616,9 @@ export default function RegisterOrg() {
                 {fieldErrors.organizationName && <small id="organization-name-error" className="field-error">{fieldErrors.organizationName}</small>}
               </div>
 
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Organization information
+              </h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '18px' }}>
                 <div className="form-group">
                   <label htmlFor="category">Organization Category</label>
@@ -517,56 +662,6 @@ export default function RegisterOrg() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="contactEmail">Official Contact Email</label>
-                <input
-                  id="contactEmail"
-                  name="contactEmail"
-                  type="email"
-                  value={formData.contactEmail}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  placeholder="contact@university.edu"
-                  maxLength={254}
-                  className={fieldErrors.contactEmail ? 'field-invalid' : ''}
-                  aria-invalid={Boolean(fieldErrors.contactEmail)}
-                  aria-describedby={fieldErrors.contactEmail ? 'organization-email-error' : undefined}
-                />
-                {fieldErrors.contactEmail && <small id="organization-email-error" className="field-error">{fieldErrors.contactEmail}</small>}
-              </div>
-
-              {creatingAccount && (
-                <div className="form-group">
-                  <label htmlFor="accountPassword">Account Password</label>
-                  <div className="password-wrapper">
-                    <input
-                      id="accountPassword"
-                      name="accountPassword"
-                      type={showAccountPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={accountPassword}
-                      onChange={handleAccountPasswordChange}
-                      onBlur={handleAccountPasswordBlur}
-                      maxLength={4096}
-                      className={fieldErrors.accountPassword ? 'field-invalid' : ''}
-                      aria-invalid={Boolean(fieldErrors.accountPassword)}
-                      aria-describedby={fieldErrors.accountPassword ? 'organization-password-error' : 'organization-password-guidance'}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowAccountPassword((shown) => !shown)}
-                      aria-label={showAccountPassword ? 'Hide account password' : 'Show account password'}
-                    >
-                      👁
-                    </button>
-                  </div>
-                  {fieldErrors.accountPassword
-                    ? <small id="organization-password-error" className="field-error">{fieldErrors.accountPassword}</small>
-                    : <small id="organization-password-guidance" className="form-hint">Use at least 8 characters. Passwords are case-sensitive.</small>}
-                </div>
-              )}
-
-              <div className="form-group">
                 <label htmlFor="tagline">Tagline / Slogan</label>
                 <input
                   id="tagline"
@@ -585,6 +680,16 @@ export default function RegisterOrg() {
                 {fieldErrors.tagline && <small id="organization-tagline-error" className="field-error">{fieldErrors.tagline}</small>}
               </div>
 
+              <ProfileField
+                name="industry"
+                label="Industry / Domain"
+                value={formData.industry}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={fieldErrors.industry}
+                placeholder="e.g. Software, healthcare, or sustainability"
+                maxLength={120}
+              />
               <div className="form-group">
                 <label htmlFor="about">About / Mission</label>
                 <textarea
@@ -603,7 +708,185 @@ export default function RegisterOrg() {
                 <small id="organization-about-count" className="form-hint">{formData.about.length}/2000 characters</small>
                 {fieldErrors.about && <small id="organization-about-error" className="field-error">{fieldErrors.about}</small>}
               </div>
+              <ProfileField
+                name="objectives"
+                label="Organization Objectives"
+                value={formData.objectives}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={fieldErrors.objectives}
+                placeholder="Describe the organization's objectives"
+                maxLength={2000}
+                multiline
+                rows={4}
+              />
 
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Point of contact
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '18px' }}>
+                <ProfileField
+                  name="contactPersonName"
+                  label="Contact Person's Full Name"
+                  value={formData.contactPersonName}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.contactPersonName}
+                  maxLength={100}
+                />
+                <ProfileField
+                  name="contactPersonRole"
+                  label="Official Role / Designation"
+                  value={formData.contactPersonRole}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.contactPersonRole}
+                  maxLength={100}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '18px' }}>
+                <ProfileField
+                  name="contactPhone"
+                  label="Contact Phone Number"
+                  type="tel"
+                  value={formData.contactPhone}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.contactPhone}
+                  placeholder="+1 555 123 4567"
+                  maxLength={40}
+                />
+                <div className="form-group">
+                  <label htmlFor="contactEmail">Public Contact Email</label>
+                  <input
+                    id="contactEmail"
+                    name="contactEmail"
+                    type="email"
+                    value={formData.contactEmail}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    placeholder="contact@university.edu"
+                    maxLength={254}
+                    className={fieldErrors.contactEmail ? 'field-invalid' : ''}
+                    aria-invalid={Boolean(fieldErrors.contactEmail)}
+                    aria-describedby={fieldErrors.contactEmail ? 'organization-email-error' : undefined}
+                  />
+                  {fieldErrors.contactEmail && <small id="organization-email-error" className="field-error">{fieldErrors.contactEmail}</small>}
+                </div>
+              </div>
+
+              {creatingAccount && (
+                <>
+                  <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                    Account access
+                  </h3>
+                  <div className="form-group">
+                    <label htmlFor="accountPassword">Account Password</label>
+                    <div className="password-wrapper">
+                      <input
+                        id="accountPassword"
+                        name="accountPassword"
+                        type={showAccountPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={accountPassword}
+                        onChange={handleAccountPasswordChange}
+                        onBlur={handleAccountPasswordBlur}
+                        maxLength={4096}
+                        className={fieldErrors.accountPassword ? 'field-invalid' : ''}
+                        aria-invalid={Boolean(fieldErrors.accountPassword)}
+                        aria-describedby={fieldErrors.accountPassword ? 'organization-password-error' : 'organization-password-guidance'}
+                      />
+                      <button
+                        type="button"
+                        className="password-toggle"
+                        onClick={() => setShowAccountPassword((shown) => !shown)}
+                        aria-label={showAccountPassword ? 'Hide account password' : 'Show account password'}
+                      >
+                        👁
+                      </button>
+                    </div>
+                    {fieldErrors.accountPassword
+                      ? <small id="organization-password-error" className="field-error">{fieldErrors.accountPassword}</small>
+                      : <small id="organization-password-guidance" className="form-hint">Use at least 8 characters. Passwords are case-sensitive.</small>}
+                  </div>
+                </>
+              )}
+
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Location
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '18px' }}>
+                <ProfileField
+                  name="city"
+                  label="City"
+                  value={formData.city}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.city}
+                  maxLength={100}
+                />
+                <ProfileField
+                  name="country"
+                  label="Country"
+                  value={formData.country}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.country}
+                  maxLength={100}
+                />
+              </div>
+              <ProfileField
+                name="address"
+                label="Physical Address"
+                value={formData.address}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={fieldErrors.address}
+                maxLength={300}
+              />
+
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Online presence and registration
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '18px' }}>
+                <ProfileField
+                  name="portfolioUrl"
+                  label="Portfolio URL"
+                  type="url"
+                  value={formData.portfolioUrl}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.portfolioUrl}
+                  placeholder="https://example.com/portfolio"
+                  maxLength={2048}
+                />
+                <ProfileField
+                  name="githubUrl"
+                  label="GitHub URL"
+                  type="url"
+                  value={formData.githubUrl}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  error={fieldErrors.githubUrl}
+                  placeholder="https://github.com/example"
+                  maxLength={2048}
+                />
+              </div>
+              <ProfileField
+                name="verificationUrl"
+                label="Organization Registration / Official Verification Link"
+                type="url"
+                value={formData.verificationUrl}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={fieldErrors.verificationUrl}
+                placeholder="https://university.edu/organizations/example"
+                maxLength={2048}
+              />
+
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Branding and focus areas
+              </h3>
               <div className="form-group">
                 <label htmlFor="logoUrl">Organization Logo URL (Optional)</label>
                 <input
@@ -685,6 +968,9 @@ export default function RegisterOrg() {
                 {fieldErrors.focusAreas && <small id="organization-focus-areas-error" className="field-error">{fieldErrors.focusAreas}</small>}
               </div>
 
+              <h3 className="section-label" style={{ margin: '8px 0 -8px', fontSize: '12px' }}>
+                Social profiles
+              </h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '18px' }}>
                 <div className="form-group">
                   <label htmlFor="website">Official Website URL</label>
@@ -742,7 +1028,11 @@ export default function RegisterOrg() {
               </div>
 
               {!formIsValid && <p className="form-hint">Complete all required fields correctly to continue.</p>}
-              <button type="submit" className="btn btn-primary auth-submit" disabled={saving || !formIsValid}>
+              <button
+                type="submit"
+                className="btn btn-primary auth-submit"
+                disabled={saving || !formIsValid || profileLoadFailed}
+              >
                 {saving && <Spinner size="small" inline label={savingMessage || 'Saving profile'} />}
                 {saving
                   ? savingMessage

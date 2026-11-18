@@ -66,6 +66,7 @@ export default function AppRoutes() {
         {/* Organization Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
           <Route path="/org-dashboard" element={<OrgDashboard />} />
+          <Route path="/org/profile" element={<RegisterOrg />} />
         </Route>
       </Route>
 
