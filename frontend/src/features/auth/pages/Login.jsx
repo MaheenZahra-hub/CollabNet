@@ -14,6 +14,7 @@ export default function Login() {
     email: '',
     password: '',
   });
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -73,7 +74,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const role = await login(normalizeEmail(formData.email), formData.password);
+      const role = await login(normalizeEmail(formData.email), formData.password, rememberMe);
 
       if (role === 'admin') {
         navigate('/admin-dashboard');
@@ -198,6 +199,20 @@ export default function Login() {
               {fieldErrors.password
                 ? <small id="login-password-error" className="field-error">{fieldErrors.password}</small>
                 : <small id="login-password-guidance" className="form-hint">Enter the password associated with your account.</small>}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '16px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.95rem', color: '#475569' }}>
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                />
+                Remember Me
+              </label>
+              <Link to="/forgot-password" style={{ fontSize: '0.95rem', color: '#2563eb', textDecoration: 'none' }}>
+                Forgot Password?
+              </Link>
             </div>
 
             {!formIsValid && <p className="form-hint">Enter a valid email and password to continue.</p>}

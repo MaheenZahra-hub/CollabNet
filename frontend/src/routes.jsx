@@ -14,6 +14,7 @@ import AuthEntry from './features/auth/pages/AuthEntry';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
 import RegisterOrg from './features/auth/pages/RegisterOrg';
 import Login from './features/auth/pages/Login';
+import ForgotPassword from './features/auth/pages/ForgotPassword';
 
 // Protected Views
 import StudentDashboard from './features/student/pages/StudentDashboard';
@@ -33,6 +34,7 @@ export default function AppRoutes() {
       <Route path="/register-student" element={<RegisterStudent />} />
       <Route path="/register-org" element={<RegisterOrg />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
 
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>

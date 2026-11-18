@@ -24,7 +24,7 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     } else {
       // Fallback for local development if auth is not yet set up
-      const devToken = localStorage.getItem('token');
+      const devToken = localStorage.getItem('token') || sessionStorage.getItem('token');
       if (devToken) {
         config.headers.Authorization = `Bearer ${devToken}`;
       }
