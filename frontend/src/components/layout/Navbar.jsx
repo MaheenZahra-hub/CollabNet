@@ -15,7 +15,7 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [profileName, setProfileName] = useState('');
-  const { user, userRole, logout } = useAuth();
+  const { user, userRole, loading, logout } = useAuth();
   const { showNotification } = useNotification();
   const navigate = useNavigate();
   const location = useLocation();
@@ -91,7 +91,9 @@ export default function Navbar() {
   const resolvedName = profileName || user?.displayName || roleLabel;
 
   const renderAuthActions = () => {
-    if (!user) {
+  if (loading) return null;
+
+  if (!user) {
       return (
         <>
           <Link to="/login" className="btn btn-outline" onClick={() => setMobileOpen(false)}>
