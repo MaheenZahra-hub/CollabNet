@@ -13,13 +13,11 @@ export function validateEmail(value) {
   return emailPattern.test(email) ? '' : 'Enter a valid email address, such as name@university.edu.';
 }
 
-export function validateInstitutionEmail(value) {
-  const emailError = validateEmail(value);
-  if (emailError) return emailError;
-  return /\.(?:edu(?:\.pk)?|ac\.uk)$/i.test(normalizeEmail(value))
-    ? ''
-    : 'Use a valid institutional email ending in .edu, .edu.pk, or .ac.uk.';
-}
+export {
+  validateInstitutionEmail,
+  isInstitutionalEmail,
+  INSTITUTION_EMAIL_ERROR,
+} from './domainValidator';
 
 export function validatePassword(value) {
   if (!value || !value.trim()) return 'Password is required.';
