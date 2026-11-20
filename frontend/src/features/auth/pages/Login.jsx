@@ -3,8 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { getMyOrganizationApplication } from '../../../services/orgService';
-import { auth } from '../../../config/firebase';
-import { getStudentFirestoreDoc } from '../../../services/studentService';
 import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../utils/formValidation';
 
 export default function Login() {
@@ -76,30 +74,27 @@ export default function Login() {
       const role = await login(normalizeEmail(formData.email), formData.password);
 
       if (role === 'admin') {
-        navigate('/admin-dashboard');
+        navigate('/admin-dashboard', { replace: true });
       } else if (role === 'organization') {
-        navigate('/org-dashboard');
+        navigate('/org-dashboard', { replace: true });
       } else if (role === 'student') {
-        const uid = auth.currentUser?.uid;
-        const studentDoc = uid ? await getStudentFirestoreDoc(uid) : null;
-        if (studentDoc?.profileCompleted && Array.isArray(studentDoc?.skills) && studentDoc.skills.length >= 3) {
-          navigate('/student-dashboard');
-        } else {
-          navigate('/student-onboarding');
-        }
+        navigate('/student-dashboard', { replace: true });
       } else {
         try {
           const application = await getMyOrganizationApplication();
           if (['pending', 'approved'].includes(application.data.status)) {
-            navigate('/pending-approval');
+            navigate('/pending-approval', { replace: true });
           } else {
-            navigate('/register-org');
+            navigate('/register-org', { replace: true });
           }
         } catch (applicationError) {
           if (applicationError.status === 404) {
-            navigate('/register-org');
+            navigate('/register-org', { replace: true });
           } else {
-            throw new Error('You are signed in, but your application status could not be checked. Please retry.', { cause: applicationError });
+            throw new Error(
+              'You are signed in, but your application status could not be checked. Please retry.',
+              { cause: applicationError }
+            );
           }
         }
       }
