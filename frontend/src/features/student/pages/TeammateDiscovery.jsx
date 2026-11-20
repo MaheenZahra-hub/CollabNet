@@ -1,231 +1,396 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../../../config/firebase.js';
+import Navbar from '../../../components/layout/Navbar';
+import Footer from '../../../components/layout/Footer';
+import { useAuth } from '../../../context/authContext';
+import { getStudentFirestoreDoc } from '../../../services/studentService';
+import { sendTeamInvite } from '../../../services/teamService';
+import SubPageHeader from '../components/SubPageHeader';
+import SubPageFilterBar from '../components/SubPageFilterBar';
+import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
+import InviteMemberModal from '../components/InviteMemberModal';
 
-export default function PortfolioItemModal({ isOpen, onClose, onSave }) {
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('Web Application');
-  const [description, setDescription] = useState('');
-  const [techStackText, setTechStackText] = useState('');
-  const [repoUrl, setRepoUrl] = useState('');
-  const [liveUrl, setLiveUrl] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+export default function TeammateDiscovery() {
+  const { user, currentUser } = useAuth();
+  const activeUser = user || currentUser;
 
-  if (!isOpen) return null;
+  const [peers, setPeers] = useState([]);
+  const [mySkills, setMySkills] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [feedbackBanner, setFeedbackBanner] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!title.trim() || !description.trim()) {
-      setError('Project title and description are required.');
-      return;
+  const [searchQuery, setSearchQuery] = useState('');
+  const [domainFilter, setDomainFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('match');
+
+  const [inviteTarget, setInviteTarget] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadStudents() {
+      try {
+        setLoading(true);
+        const [studentsSnap, myProfile] = await Promise.all([
+          getDocs(collection(db, 'students')),
+          activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
+        ]);
+
+        if (!mounted) return;
+
+        const ownSkills = Array.isArray(myProfile?.skills)
+          ? myProfile.skills.map((s) => s.toLowerCase())
+          : [];
+        setMySkills(ownSkills);
+
+        const allPeers = studentsSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((student) => student.id !== activeUser?.uid && student.uid !== activeUser?.uid);
+
+        setPeers(allPeers);
+      } catch (err) {
+        console.error('Failed to load students for discovery:', err);
+      } finally {
+        if (mounted) setLoading(false);
+      }
     }
 
-    setSaving(true);
-    setError('');
-    try {
-      const techStack = techStackText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+    loadStudents();
+    return () => {
+      mounted = false;
+    };
+  }, [activeUser?.uid]);
 
-      await onSave({
-        id: `item_${Date.now()}`,
-        title: title.trim(),
-        category,
-        description: description.trim(),
-        techStack,
-        repoUrl: repoUrl.trim(),
-        liveUrl: liveUrl.trim(),
-        createdAt: new Date().toISOString(),
+  const enrichedPeers = useMemo(() => {
+    return peers.map((peer) => {
+      const peerSkills = Array.isArray(peer.skills) ? peer.skills : [];
+      const sharedSkills = peerSkills.filter((s) => mySkills.includes(s.toLowerCase()));
+      return { ...peer, sharedSkills };
+    });
+  }, [peers, mySkills]);
+
+  const filteredPeers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return enrichedPeers
+      .filter((peer) => {
+        if (domainFilter === 'matched' && peer.sharedSkills.length === 0) return false;
+        if (
+          domainFilter !== 'all' &&
+          domainFilter !== 'matched' &&
+          !(peer.interests || []).some((i) => i.toLowerCase().includes(domainFilter))
+        ) {
+          return false;
+        }
+
+        if (!q) return true;
+
+        return (
+          (peer.fullName || peer.name || '').toLowerCase().includes(q) ||
+          (peer.university || '').toLowerCase().includes(q) ||
+          (peer.degree || '').toLowerCase().includes(q) ||
+          (peer.bio || '').toLowerCase().includes(q) ||
+          (peer.skills || []).some((s) => s.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        if (sortBy === 'match') return b.sharedSkills.length - a.sharedSkills.length;
+        if (sortBy === 'name') {
+          return (a.fullName || a.name || '').localeCompare(b.fullName || b.name || '');
+        }
+        return 0;
       });
+  }, [enrichedPeers, domainFilter, searchQuery, sortBy]);
 
-      setTitle('');
-      setCategory('Web Application');
-      setDescription('');
-      setTechStackText('');
-      setRepoUrl('');
-      setLiveUrl('');
-      onClose();
-    } catch (err) {
-      console.error('Failed to add portfolio item:', err);
-      setError('Could not save portfolio item. Please try again.');
-    } finally {
-      setSaving(false);
-    }
+  const handleSendInvite = async (payload) => {
+    if (!activeUser?.uid) return;
+    await sendTeamInvite({
+      ...payload,
+      fromUid: activeUser.uid,
+      fromName: activeUser.displayName || 'Student',
+      toUid: inviteTarget?.uid || inviteTarget?.id || '',
+      toName: inviteTarget?.fullName || inviteTarget?.name || payload.toName,
+    });
+    setFeedbackBanner(
+      `Team invitation sent to ${inviteTarget?.fullName || inviteTarget?.name || 'teammate'}.`
+    );
+    setTimeout(() => setFeedbackBanner(''), 4000);
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="portfolio-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1300,
-        backgroundColor: 'rgba(15, 23, 42, 0.45)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
-    >
-      <div
-        className="sd-card"
-        style={{
-          width: '100%',
-          maxWidth: '520px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          padding: '26px',
-          boxShadow: '0 24px 48px rgba(15, 23, 42, 0.18)',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '16px',
-          }}
-        >
-          <div>
-            <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--blue)' }}>
-              PORTFOLIO SHOWCASE
-            </span>
-            <h2 id="portfolio-modal-title" style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
-              Add Portfolio Item
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            style={{
-              border: 'none',
-              background: 'transparent',
-              fontSize: '20px',
-              color: 'var(--gray)',
-              cursor: 'pointer',
-            }}
-          >
-            ×
-          </button>
-        </div>
+  const getInitials = (name) => {
+    if (!name) return 'ST';
+    return name
+      .split(' ')
+      .map((p) => p[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
 
-        {error && (
+  const filterTabs = [
+    { id: 'all', label: 'All Students', count: peers.length },
+    {
+      id: 'matched',
+      label: 'Shared Skills',
+      count: enrichedPeers.filter((p) => p.sharedSkills.length > 0).length,
+    },
+    { id: 'ai', label: 'AI & Data' },
+    { id: 'web', label: 'Web Dev' },
+    { id: 'design', label: 'UI/UX Design' },
+  ];
+
+  return (
+    <div className="sd-shell">
+      <Navbar />
+
+      <main className="sd-main">
+        <SubPageHeader
+          sectionLabel="AI MATCHMAKING & DISCOVERY"
+          currentPage="Find Teammates"
+          title="Discover Student Collaborators"
+          description="Browse verified university peers by technical stack, academic program, and shared project interests."
+        />
+
+        {feedbackBanner && (
           <div
-            role="alert"
+            role="status"
             style={{
-              marginBottom: '12px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              backgroundColor: '#FFF1F2',
-              border: '1px solid #FECDD3',
-              color: '#9F1239',
-              fontSize: '12.5px',
+              padding: '12px 18px',
+              borderRadius: '12px',
+              backgroundColor: '#ECFDF5',
+              border: '1px solid #A7F3D0',
+              color: '#047857',
+              fontSize: '13px',
               fontWeight: 600,
             }}
           >
-            {error}
+            {feedbackBanner}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div className="form-group">
-            <label htmlFor="pf-title">Project / Achievement Title *</label>
-            <input
-              id="pf-title"
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Virtual Memory & Page Replacement Simulator"
-            />
-          </div>
+        <SubPageFilterBar
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search by student name, university, degree, or skill (e.g., React, Python)..."
+          tabs={filterTabs}
+          activeTab={domainFilter}
+          onTabChange={setDomainFilter}
+          sortOptions={[
+            { value: 'match', label: 'Best Skill Overlap' },
+            { value: 'name', label: 'Name (A–Z)' },
+          ]}
+          sortValue={sortBy}
+          onSortChange={setSortBy}
+        />
 
-          <div className="form-group">
-            <label htmlFor="pf-category">Category</label>
-            <select
-              id="pf-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="Web Application">Web Application</option>
-              <option value="AI / Machine Learning">AI / Machine Learning</option>
-              <option value="Systems / Compiler">Systems / Compiler</option>
-              <option value="UI/UX Case Study">UI/UX Case Study</option>
-              <option value="Hackathon / Research">Hackathon / Research</option>
-            </select>
-          </div>
+        {loading ? (
+          <SubPageGridSkeleton count={6} />
+        ) : filteredPeers.length === 0 ? (
+          <SubPageEmptyState
+            title={
+              peers.length === 0
+                ? 'No other student profiles found yet'
+                : 'No teammates match your search'
+            }
+            description={
+              peers.length === 0
+                ? 'As more verified students complete their onboarding profiles, they will appear here for collaboration.'
+                : 'Try searching for a broader skill tag or resetting your domain filter.'
+            }
+            primaryAction={
+              peers.length === 0
+                ? { label: 'Update My Profile', to: '/student-onboarding' }
+                : {
+                    label: 'Reset Filters',
+                    onClick: () => {
+                      setSearchQuery('');
+                      setDomainFilter('all');
+                    },
+                  }
+            }
+            secondaryAction={{ label: 'View My Teams', to: '/student/teams' }}
+          />
+        ) : (
+          <section
+            aria-label="Student directory"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+              gap: '18px',
+            }}
+          >
+            {filteredPeers.map((peer) => {
+              const name = peer.fullName || peer.name || 'University Student';
+              const skills = Array.isArray(peer.skills) ? peer.skills : [];
 
-          <div className="form-group">
-            <label htmlFor="pf-desc">Summary &amp; Key Outcomes *</label>
-            <textarea
-              id="pf-desc"
-              rows={3}
-              required
-              style={{ minHeight: '88px' }}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Highlight what you built, your technical role, and measurable outcomes..."
-            />
-          </div>
+              return (
+                <article
+                  key={peer.id}
+                  className="sd-card sd-card-hover"
+                  style={{
+                    padding: '22px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '16px',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '13px', marginBottom: '12px' }}>
+                      <div
+                        style={{
+                          width: '46px',
+                          height: '46px',
+                          borderRadius: '13px',
+                          background: 'linear-gradient(135deg, var(--blue), var(--blue-dark))',
+                          color: '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 800,
+                          fontSize: '15px',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {getInitials(name)}
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h2
+                          style={{
+                            margin: 0,
+                            fontSize: '15.5px',
+                            fontWeight: 700,
+                            color: 'var(--black)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {name}
+                        </h2>
+                        <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: 'var(--gray)' }}>
+                          {peer.degree || 'BS Computer Science'} • {peer.university || 'University'}
+                        </p>
+                      </div>
+                    </div>
 
-          <div className="form-group">
-            <label htmlFor="pf-stack">Tech Stack (comma-separated)</label>
-            <input
-              id="pf-stack"
-              type="text"
-              value={techStackText}
-              onChange={(e) => setTechStackText(e.target.value)}
-              placeholder="React, Vite, Node.js, Firebase"
-            />
-          </div>
+                    {peer.sharedSkills.length > 0 && (
+                      <div style={{ marginBottom: '10px' }}>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            backgroundColor: '#ECFDF5',
+                            color: '#047857',
+                            border: '1px solid #A7F3D0',
+                          }}
+                        >
+                          {peer.sharedSkills.length} Shared Skill{peer.sharedSkills.length > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    )}
 
-          <div className="onboarding-grid-2">
-            <div className="form-group">
-              <label htmlFor="pf-repo">GitHub Repository URL</label>
-              <input
-                id="pf-repo"
-                type="url"
-                value={repoUrl}
-                onChange={(e) => setRepoUrl(e.target.value)}
-                placeholder="https://github.com/username/repo"
-              />
-            </div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '13px',
+                        color: 'var(--gray)',
+                        lineHeight: 1.6,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {peer.bio || 'Looking to collaborate on campus hackathons and software builds.'}
+                    </p>
 
-            <div className="form-group">
-              <label htmlFor="pf-live">Live Demo / Figma URL</label>
-              <input
-                id="pf-live"
-                type="url"
-                value={liveUrl}
-                onChange={(e) => setLiveUrl(e.target.value)}
-                placeholder="https://your-demo.app"
-              />
-            </div>
-          </div>
+                    {skills.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '14px' }}>
+                        {skills.slice(0, 6).map((skill) => {
+                          const isShared = peer.sharedSkills.includes(skill);
+                          return (
+                            <span
+                              key={skill}
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                backgroundColor: isShared ? 'var(--blue-light)' : 'var(--off-white)',
+                                color: isShared ? 'var(--blue-dark)' : 'var(--dark-gray)',
+                                border: `1px solid ${isShared ? 'var(--blue-border)' : 'var(--border)'}`,
+                              }}
+                            >
+                              {skill}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn btn-outline"
-              style={{ cursor: 'pointer' }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn btn-primary"
-              style={{ cursor: 'pointer' }}
-            >
-              {saving ? 'Saving...' : 'Add to Portfolio'}
-            </button>
-          </div>
-        </form>
-      </div>
+                  <div
+                    style={{
+                      paddingTop: '14px',
+                      borderTop: '1px solid #F1F5F9',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                    }}
+                  >
+                    {peer.links?.github ? (
+                      <a
+                        href={peer.links.github}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ fontSize: '12px', fontWeight: 700, color: 'var(--blue)' }}
+                      >
+                        GitHub ↗
+                      </a>
+                    ) : (
+                      <span style={{ fontSize: '11.5px', color: 'var(--light-gray)' }}>
+                        Class of {peer.graduationYear || '2027'}
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setInviteTarget(peer)}
+                      className="sd-focusable"
+                      style={{
+                        padding: '8px 15px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        backgroundColor: 'var(--blue)',
+                        color: '#FFFFFF',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Invite to Team
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </main>
+
+      <InviteMemberModal
+        isOpen={Boolean(inviteTarget)}
+        onClose={() => setInviteTarget(null)}
+        onSubmit={handleSendInvite}
+      />
+
+      <Footer />
     </div>
   );
 }
