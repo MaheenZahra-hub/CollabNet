@@ -40,6 +40,9 @@ export default function AppRoutes() {
         {/* Student Workspace with Persistent Side Menu */}
         <Route element={<RoleBasedRoute allowedRoles={['student']} />}>
           <Route element={<StudentLayout />}>
+            {/* Embedded Platform Overview (keeps Sidebar mounted on navbar anchor clicks) */}
+            <Route path="/student/explore" element={<LandingPage />} />
+
             {/* Student Onboarding */}
             <Route path="/student-onboarding" element={<StudentOnboarding />} />
             <Route path="/student/onboarding" element={<StudentOnboarding />} />

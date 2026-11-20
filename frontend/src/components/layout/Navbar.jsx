@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
 import { useNotification } from '../../context/notificationContext';
 import { getStudentFirestoreDoc } from '../../services/studentService';
@@ -7,27 +7,61 @@ import Spinner from '../ui/Spinner';
 
 /**
  * Global Top Navigation Bar
- * Displays standard top links (Home, About, Features, How It Works, Organizations),
- * clean starter actions when signed out, and a clickable profile pill (icon + student name)
- * on every page when signed in so users can always return to their dashboard.
+ * Displays top section anchor links (Home, About, Features, How It Works, Organizations),
+ * clean starter actions when signed out, and a student utility dropdown (Dashboard, My Profile,
+ * Edit Profile, Sign Out) when signed in as a student.
  */
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [profileName, setProfileName] = useState('');
+  const dropdownRef = useRef(null);
+
   const { user, userRole, loading, logout } = useAuth();
   const { showNotification } = useNotification();
   const navigate = useNavigate();
   const location = useLocation();
 
+  const isLandingRoute = location.pathname === '/' || location.pathname === '/student/explore';
+  const anchorBase = user && userRole === 'student' ? '/student/explore' : '/';
+
   useEffect(() => {
-    if (location.pathname !== '/' || !location.hash) return;
+    if (!isLandingRoute || !location.hash) return;
 
-    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-  }, [location.hash, location.pathname]);
+    const targetId = location.hash.slice(1);
+    const timer = setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+    }, 50);
 
-  const activeSection = location.pathname === '/'
-    ? (location.hash.slice(1) || 'home')
+    return () => clearTimeout(timer);
+  }, [isLandingRoute, location.hash, location.pathname]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
+
+  const activeSection = isLandingRoute
+    ? location.hash.slice(1) || 'home'
     : null;
 
   const dashboardPath =
@@ -72,6 +106,7 @@ export default function Navbar() {
     setSigningOut(true);
     try {
       await logout();
+      setProfileMenuOpen(false);
       setMobileOpen(false);
       navigate('/', { replace: true });
     } catch (error) {
@@ -79,6 +114,11 @@ export default function Navbar() {
     } finally {
       setSigningOut(false);
     }
+  };
+
+  const closeAllMenus = () => {
+    setMobileOpen(false);
+    setProfileMenuOpen(false);
   };
 
   const roleLabel =
@@ -90,19 +130,201 @@ export default function Navbar() {
 
   const resolvedName = profileName || user?.displayName || roleLabel;
 
-  const renderAuthActions = () => {
-  if (loading) return null;
+  const anchorItems = [
+    { id: 'home', label: 'Home', ariaCurrent: 'page' },
+    { id: 'about', label: 'About', ariaCurrent: 'location' },
+    { id: 'features', label: 'Features', ariaCurrent: 'location' },
+    { id: 'how-it-works', label: 'How It Works', ariaCurrent: 'location' },
+    { id: 'organizations', label: 'Organizations', ariaCurrent: 'location' },
+  ];
 
-  if (!user) {
+  const renderAuthActions = (isMobile = false) => {
+    if (loading) return null;
+
+    if (!user) {
       return (
         <>
-          <Link to="/login" className="btn btn-outline" onClick={() => setMobileOpen(false)}>
+          <Link to="/login" className="btn btn-outline" onClick={closeAllMenus}>
             Sign In
           </Link>
-          <Link to="/auth" className="btn btn-primary" onClick={() => setMobileOpen(false)}>
+          <Link to="/auth" className="btn btn-primary" onClick={closeAllMenus}>
             Join CollabNet
           </Link>
         </>
+      );
+    }
+
+    if (isMobile) {
+      return (
+        <>
+          <div className="nav-mobile-user-card">
+            <span className="nav-user-email">{resolvedName}</span>
+            <span className="nav-user-role">{roleLabel}</span>
+          </div>
+
+          <NavLink
+            to={dashboardPath}
+            className={({ isActive }) => `btn btn-outline ${isActive ? 'active' : ''}`}
+            onClick={closeAllMenus}
+          >
+            Dashboard
+          </NavLink>
+
+          {userRole === 'student' && (
+            <>
+              <NavLink
+                to="/student/profile"
+                className={({ isActive }) => `btn btn-outline ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                My Profile
+              </NavLink>
+              <NavLink
+                to="/student-onboarding"
+                className={({ isActive }) => `btn btn-outline ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                Edit Profile
+              </NavLink>
+            </>
+          )}
+
+          <button
+            type="button"
+            className="btn btn-outline nav-signout-danger"
+            onClick={handleSignOut}
+            disabled={signingOut}
+          >
+            {signingOut && <Spinner size="small" inline label="Signing out" />}
+            {signingOut ? 'Signing Out...' : 'Sign Out'}
+          </button>
+        </>
+      );
+    }
+
+    if (userRole === 'student') {
+      return (
+        <div className="nav-profile-dropdown" ref={dropdownRef}>
+          <button
+            type="button"
+            className="nav-profile-trigger"
+            aria-expanded={profileMenuOpen}
+            aria-haspopup="menu"
+            aria-label="Open student account menu"
+            onClick={() => setProfileMenuOpen((prev) => !prev)}
+          >
+            <span className="nav-profile-avatar" aria-hidden="true">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </span>
+
+            <span className="nav-user-summary" style={{ alignItems: 'flex-start' }}>
+              <span className="nav-user-email">{resolvedName}</span>
+              <span className="nav-user-role">{roleLabel}</span>
+            </span>
+
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              style={{
+                color: 'var(--gray)',
+                transform: profileMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.18s ease',
+              }}
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+
+          {profileMenuOpen && (
+            <div className="nav-dropdown-menu" role="menu" aria-label="Student account options">
+              <div className="nav-dropdown-header">
+                <div className="nav-dropdown-name">{resolvedName}</div>
+                <div className="nav-dropdown-email">{user.email}</div>
+              </div>
+
+              <NavLink
+                to="/student-dashboard"
+                role="menuitem"
+                className={({ isActive }) => `nav-dropdown-item ${isActive ? 'is-active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="14" width="7" height="7" rx="1" />
+                  <rect x="3" y="14" width="7" height="7" rx="1" />
+                </svg>
+                <span>Dashboard</span>
+              </NavLink>
+
+              <NavLink
+                to="/student/profile"
+                role="menuitem"
+                className={({ isActive }) => `nav-dropdown-item ${isActive ? 'is-active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>My Profile</span>
+              </NavLink>
+
+              <NavLink
+                to="/student-onboarding"
+                role="menuitem"
+                className={({ isActive }) => `nav-dropdown-item ${isActive ? 'is-active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                </svg>
+                <span>Edit Profile</span>
+              </NavLink>
+
+              <div className="nav-dropdown-divider" />
+
+              <button
+                type="button"
+                role="menuitem"
+                className="nav-dropdown-item nav-dropdown-signout"
+                onClick={handleSignOut}
+                disabled={signingOut}
+              >
+                {signingOut ? (
+                  <Spinner size="small" inline label="Signing out" />
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                )}
+                <span>{signingOut ? 'Signing Out...' : 'Sign Out'}</span>
+              </button>
+            </div>
+          )}
+        </div>
       );
     }
 
@@ -110,36 +332,12 @@ export default function Navbar() {
       <>
         <Link
           to={dashboardPath}
-          onClick={() => setMobileOpen(false)}
+          onClick={closeAllMenus}
           title="Go to Dashboard"
           aria-label={`Go to ${roleLabel} Dashboard`}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '9px',
-            padding: '5px 11px 5px 7px',
-            borderRadius: '999px',
-            border: '1px solid var(--border)',
-            background: 'var(--off-white)',
-            textDecoration: 'none',
-            cursor: 'pointer',
-          }}
+          className="nav-profile-trigger"
         >
-          <span
-            aria-hidden="true"
-            style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: '50%',
-              background: 'var(--blue-light)',
-              border: '1px solid var(--blue-border)',
-              color: 'var(--blue)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
+          <span className="nav-profile-avatar" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
               <circle cx="12" cy="7" r="4" />
@@ -168,7 +366,11 @@ export default function Navbar() {
     <header className="navbar">
       <div className="nav-container">
         {/* Brand Logo */}
-        <Link to="/" className="logo" onClick={() => setMobileOpen(false)}>
+        <Link
+          to={user && userRole === 'student' ? '/student-dashboard' : '/'}
+          className="logo"
+          onClick={closeAllMenus}
+        >
           <div className="logo-mark">C</div>
           <div className="logo-name">
             Collab<span>Net</span>
@@ -176,73 +378,48 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop & Mobile Navigation Links */}
-        <nav className={`nav-links ${mobileOpen ? 'open' : ''}`}>
-          {/* Close menu when any section link is clicked on mobile */}
+        <nav className={`nav-links ${mobileOpen ? 'open' : ''}`} aria-label="Primary navigation">
           {userRole === 'organization' && (
             <Link
               to="/org-dashboard"
               className={location.pathname === '/org-dashboard' ? 'active' : undefined}
               aria-current={location.pathname === '/org-dashboard' ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={closeAllMenus}
             >
               Dashboard
             </Link>
           )}
-          <Link
-            to="/#home"
-            className={activeSection === 'home' ? 'active' : undefined}
-            aria-current={activeSection === 'home' ? 'page' : undefined}
-            onClick={() => setMobileOpen(false)}
-          >
-            Home
-          </Link>
-          <Link
-            to="/#about"
-            className={activeSection === 'about' ? 'active' : undefined}
-            aria-current={activeSection === 'about' ? 'location' : undefined}
-            onClick={() => setMobileOpen(false)}
-          >
-            About
-          </Link>
-          <Link
-            to="/#features"
-            className={activeSection === 'features' ? 'active' : undefined}
-            aria-current={activeSection === 'features' ? 'location' : undefined}
-            onClick={() => setMobileOpen(false)}
-          >
-            Features
-          </Link>
-          <Link
-            to="/#how-it-works"
-            className={activeSection === 'how-it-works' ? 'active' : undefined}
-            aria-current={activeSection === 'how-it-works' ? 'location' : undefined}
-            onClick={() => setMobileOpen(false)}
-          >
-            How It Works
-          </Link>
-          <Link
-            to="/#organizations"
-            className={activeSection === 'organizations' ? 'active' : undefined}
-            aria-current={activeSection === 'organizations' ? 'location' : undefined}
-            onClick={() => setMobileOpen(false)}
-          >
-            Organizations
-          </Link>
-          <div className="mobile-nav-actions">
-            {renderAuthActions()}
-          </div>
+
+          {anchorItems.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <Link
+                key={item.id}
+                to={`${anchorBase}#${item.id}`}
+                className={isActive ? 'active' : undefined}
+                aria-current={isActive ? item.ariaCurrent : undefined}
+                onClick={closeAllMenus}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+
+          <div className="mobile-nav-actions">{renderAuthActions(true)}</div>
         </nav>
 
         {/* Authentication Quick Action Buttons */}
-        <div className="nav-actions">{renderAuthActions()}</div>
+        <div className="nav-actions">{renderAuthActions(false)}</div>
 
         {/* Mobile Hamburger Toggle Button */}
         <button
+          type="button"
           className="mobile-menu-btn"
-          aria-label="Open navigation menu"
-          onClick={() => setMobileOpen(!mobileOpen)}
+          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((prev) => !prev)}
         >
-          ☰
+          {mobileOpen ? '✕' : '☰'}
         </button>
       </div>
     </header>
