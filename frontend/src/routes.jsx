@@ -24,6 +24,9 @@ import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 import StudentOnboarding from './features/student/pages/StudentOnboarding';
+import MyProjects from './features/student/pages/MyProjects';
+import MyTeams from './features/student/pages/MyTeams';
+import OpportunityFeed from './features/student/pages/OpportunityFeed';
 
 export default function AppRoutes() {
   return (
@@ -51,16 +54,17 @@ export default function AppRoutes() {
             <Route path="/student-dashboard" element={<StudentDashboard />} />
             <Route path="/student/dashboard" element={<StudentDashboard />} />
 
+            {/* Student Sub-Pages */}
+            <Route path="/student/projects" element={<MyProjects />} />
+            <Route path="/student/teams" element={<MyTeams />} />
+            <Route path="/student/opportunities" element={<OpportunityFeed />} />
+
             {/* Profile & Portfolio routes */}
             <Route path="/student/profile" element={<StudentPortfolio />} />
             <Route path="/student/portfolio" element={<StudentPortfolio />} />
 
             {/* Teammate Discovery */}
             <Route path="/student/discovery" element={<TeammateDiscovery />} />
-
-            {/* Opportunities & Projects (prevents catch-all redirect to /) */}
-            <Route path="/student/opportunities" element={<StudentDashboard />} />
-            <Route path="/student/projects" element={<StudentDashboard />} />
 
             {/* AI Career Roadmap (both short and descriptive paths) */}
             <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
