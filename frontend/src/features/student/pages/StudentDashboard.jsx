@@ -27,16 +27,16 @@ export default function StudentDashboard() {
         setLoading(true);
         setError(null);
         const [apiResult, firestoreDoc] = await Promise.allSettled([
-        getStudentProfile(currentUser.uid),
-        getStudentFirestoreDoc(currentUser.uid),
-      ]);
-      const mergedProfile = {
-        ...(apiResult.status === 'fulfilled' && apiResult.value?.success ? apiResult.value.data : {}),
-        ...(firestoreDoc.status === 'fulfilled' && firestoreDoc.value ? firestoreDoc.value : {}),
-      };
-      if (isSubscribed && Object.keys(mergedProfile).length > 0) {
-        setProfile(mergedProfile);
-      }
+          getStudentProfile(currentUser.uid),
+          getStudentFirestoreDoc(currentUser.uid),
+        ]);
+        const mergedProfile = {
+          ...(apiResult.status === 'fulfilled' && apiResult.value?.success ? apiResult.value.data : {}),
+          ...(firestoreDoc.status === 'fulfilled' && firestoreDoc.value ? firestoreDoc.value : {}),
+        };
+        if (isSubscribed && Object.keys(mergedProfile).length > 0) {
+          setProfile(mergedProfile);
+        }
       } catch (err) {
         if (isSubscribed) {
           console.error('Failed to load student profile:', err);
