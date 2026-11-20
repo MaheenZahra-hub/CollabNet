@@ -97,132 +97,220 @@ export default function Sidebar({ isHidden = false, onToggle }) {
         width: isHidden ? '68px' : '245px',
         flexShrink: 0,
         display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
         backgroundColor: isHidden ? '#4F46E5' : '#4338CA',
         borderTopRightRadius: '26px',
         borderBottomRightRadius: '26px',
         boxShadow: '4px 0 20px rgba(79, 70, 229, 0.08)',
         transition: 'width 0.22s ease, background-color 0.22s ease',
-        overflow: 'visible',
+        overflow: 'hidden',
         zIndex: 30,
+        paddingTop: '20px',
+        paddingBottom: '20px',
+        boxSizing: 'border-box',
       }}
     >
-      {/* Left Primary Indigo Icon Rail (#4F46E5) */}
+      {/* Left Primary Indigo Rail Background Strip (#4F46E5) */}
       <div
+        aria-hidden="true"
         style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: 0,
           width: isHidden ? '68px' : '64px',
-          flexShrink: 0,
           backgroundColor: '#4F46E5',
-          borderTopRightRadius: isHidden ? '26px' : 0,
-          borderBottomRightRadius: isHidden ? '26px' : 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          paddingTop: '20px',
-          paddingBottom: '20px',
-          justifyContent: 'space-between',
           transition: 'width 0.22s ease',
+          zIndex: 0,
         }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', width: '100%' }}>
-          {/* Single Arrow Toggle Button (Collapses / Expands Menu) */}
-          <button
-            type="button"
-            onClick={onToggle}
-            title={isHidden ? 'Expand menu' : 'Collapse menu'}
-            aria-label={isHidden ? 'Expand menu' : 'Collapse menu'}
+      />
+
+      {/* Top Section: Header Row + Unified Nav Rows */}
+      <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column' }}>
+        {/* Header Row: Toggle Arrow in 64px column + Brand Name aligned beside it */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            height: '44px',
+            marginBottom: '18px',
+          }}
+        >
+          <div
             style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              border: '1px solid rgba(255,255,255,0.25)',
-              backgroundColor: 'rgba(255,255,255,0.14)',
-              color: '#FFFFFF',
-              cursor: 'pointer',
+              width: isHidden ? '68px' : '64px',
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              marginBottom: '10px',
             }}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <button
+              type="button"
+              onClick={onToggle}
+              title={isHidden ? 'Expand menu' : 'Collapse menu'}
+              aria-label={isHidden ? 'Expand menu' : 'Collapse menu'}
               style={{
-                transform: isHidden ? 'rotate(180deg)' : 'none',
-                transition: 'transform 0.22s ease',
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                border: '1px solid rgba(255,255,255,0.25)',
+                backgroundColor: 'rgba(255,255,255,0.14)',
+                color: '#FFFFFF',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{
+                  transform: isHidden ? 'rotate(180deg)' : 'none',
+                  transition: 'transform 0.22s ease',
+                }}
+              >
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+          </div>
 
-          {/* Icon Rail Links — in collapsed mode, active icon pops out in a circular #F8FAFC ring badge */}
+          {!isHidden && (
+            <span
+              style={{
+                paddingLeft: '16px',
+                color: '#FFFFFF',
+                fontWeight: 700,
+                fontSize: '16px',
+                letterSpacing: '-0.01em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              CollabNet
+            </span>
+          )}
+        </div>
+
+        {/* Unified Navigation Rows — Icon & Text Share the Exact Same Row */}
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {STUDENT_NAV_ITEMS.map((item) => (
             <NavLink
-              key={`rail-${item.to}`}
+              key={item.to}
               to={item.to}
               title={item.label}
               aria-label={item.label}
-              style={({ isActive }) => {
-                if (isHidden) {
-                  return {
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    textDecoration: 'none',
-                    color: isActive ? '#FFFFFF' : 'rgba(255,255,255,0.85)',
-                    backgroundColor: isActive ? '#4338CA' : 'transparent',
-                    border: isActive ? '4px solid #F8FAFC' : '4px solid transparent',
-                    transform: isActive ? 'translateX(14px)' : 'none',
-                    boxShadow: isActive ? '0 4px 12px rgba(79, 70, 229, 0.25)' : 'none',
-                    transition: 'all 0.2s ease',
-                    boxSizing: 'border-box',
-                  };
-                }
-
-                return {
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textDecoration: 'none',
-                  color: isActive ? '#4F46E5' : 'rgba(255,255,255,0.88)',
-                  backgroundColor: isActive ? '#FFFFFF' : 'transparent',
-                  transition: 'all 0.15s ease',
-                };
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                height: '44px',
+                textDecoration: 'none',
               }}
             >
-              {item.icon}
+              {({ isActive }) => (
+                <>
+                  {/* Left Column (64px / 68px): Perfectly Centered Icon */}
+                  <div
+                    style={{
+                      width: isHidden ? '68px' : '64px',
+                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: isHidden ? '42px' : '38px',
+                        height: isHidden ? '42px' : '38px',
+                        borderRadius: isHidden ? '50%' : '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: isHidden
+                          ? '#FFFFFF'
+                          : isActive
+                          ? '#4F46E5'
+                          : 'rgba(255,255,255,0.88)',
+                        backgroundColor: isHidden
+                          ? isActive
+                            ? '#4338CA'
+                            : 'transparent'
+                          : isActive
+                          ? '#FFFFFF'
+                          : 'transparent',
+                        border: isHidden && isActive ? '3px solid #F8FAFC' : '3px solid transparent',
+                        boxSizing: 'border-box',
+                        transition: 'all 0.18s ease',
+                      }}
+                    >
+                      {item.icon}
+                    </span>
+                  </div>
+
+                  {/* Right Column: Label Pill Aligned Horizontally with the Icon */}
+                  {!isHidden && (
+                    <div
+                      style={{
+                        flex: 1,
+                        height: '42px',
+                        marginLeft: '10px',
+                        paddingLeft: '16px',
+                        paddingRight: '12px',
+                        borderTopLeftRadius: '14px',
+                        borderBottomLeftRadius: '14px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        fontSize: '13.5px',
+                        fontWeight: isActive ? 700 : 500,
+                        color: isActive ? '#4F46E5' : 'rgba(255,255,255,0.9)',
+                        backgroundColor: isActive ? '#F8FAFC' : 'transparent',
+                        transition: 'background-color 0.15s ease, color 0.15s ease',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.label}
+                    </div>
+                  )}
+                </>
+              )}
             </NavLink>
           ))}
-        </div>
+        </nav>
+      </div>
 
-        {/* Bottom Log Out Icon */}
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          title="Log Out"
-          aria-label="Log Out"
+      {/* Bottom Log Out Row — Icon & Text Share the Exact Same Row */}
+      <button
+        type="button"
+        onClick={handleLogout}
+        disabled={loggingOut}
+        title="Log Out"
+        aria-label="Log Out"
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          height: '42px',
+          width: '100%',
+          padding: 0,
+          border: 'none',
+          backgroundColor: 'transparent',
+          color: 'rgba(255,255,255,0.9)',
+          cursor: 'pointer',
+        }}
+      >
+        <div
           style={{
-            width: '40px',
-            height: '40px',
-            borderRadius: '12px',
-            border: 'none',
-            backgroundColor: 'transparent',
-            color: 'rgba(255,255,255,0.88)',
-            cursor: 'pointer',
+            width: isHidden ? '68px' : '64px',
+            flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -233,95 +321,21 @@ export default function Sidebar({ isHidden = false, onToggle }) {
             <polyline points="16 17 21 12 16 7" />
             <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
-        </button>
-      </div>
+        </div>
 
-      {/* Right Deep Indigo Label Drawer (#4338CA) — shown when expanded */}
-      {!isHidden && (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            paddingTop: '22px',
-            paddingBottom: '20px',
-            paddingLeft: '14px',
-            paddingRight: 0,
-            overflow: 'hidden',
-          }}
-        >
-          <div>
-            {/* Workspace Brand Header (no Hide button) */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                color: '#FFFFFF',
-                fontWeight: 700,
-                fontSize: '16px',
-                padding: '6px 14px 24px 8px',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              <span>CollabNet</span>
-            </div>
-
-            {/* Label Navigation Links */}
-            <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {STUDENT_NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={`drawer-${item.to}`}
-                  to={item.to}
-                  style={({ isActive }) => ({
-                    display: 'flex',
-                    alignItems: 'center',
-                    height: '42px',
-                    paddingLeft: '16px',
-                    paddingRight: '12px',
-                    borderTopLeftRadius: '14px',
-                    borderBottomLeftRadius: '14px',
-                    borderTopRightRadius: 0,
-                    borderBottomRightRadius: 0,
-                    textDecoration: 'none',
-                    fontSize: '13.5px',
-                    fontWeight: isActive ? 700 : 500,
-                    color: isActive ? '#4F46E5' : 'rgba(255,255,255,0.9)',
-                    backgroundColor: isActive ? '#F8FAFC' : 'transparent',
-                    transition: 'background-color 0.15s ease, color 0.15s ease',
-                    whiteSpace: 'nowrap',
-                  })}
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-
-          {/* Bottom Log Out Label */}
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
+        {!isHidden && (
+          <span
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              height: '40px',
-              paddingLeft: '16px',
-              border: 'none',
-              backgroundColor: 'transparent',
-              color: 'rgba(255,255,255,0.9)',
+              paddingLeft: '26px',
               fontSize: '13.5px',
               fontWeight: 500,
-              cursor: 'pointer',
-              textAlign: 'left',
               whiteSpace: 'nowrap',
             }}
           >
             {loggingOut ? 'Logging out...' : 'Log Out'}
-          </button>
-        </div>
-      )}
+          </span>
+        )}
+      </button>
     </aside>
   );
 }
