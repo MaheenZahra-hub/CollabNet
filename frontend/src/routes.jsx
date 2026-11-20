@@ -54,6 +54,10 @@ export default function AppRoutes() {
           {/* Teammate Discovery */}
           <Route path="/student/discovery" element={<TeammateDiscovery />} />
 
+          {/* Opportunities & Projects (prevents catch-all redirect to /) */}
+          <Route path="/student/opportunities" element={<StudentDashboard />} />
+          <Route path="/student/projects" element={<StudentDashboard />} />
+
           {/* AI Career Roadmap (both short and descriptive paths) */}
           <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
           <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />

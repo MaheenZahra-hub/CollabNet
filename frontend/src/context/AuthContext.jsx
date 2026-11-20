@@ -3,6 +3,7 @@ import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from '../config/firebase';
 import { AuthContext } from './authContext';
 import { loginUser, logoutUser } from '../services/authService';
+import { getStudentFirestoreDoc } from '../services/studentService';
 
 /**
  * Authentication Context
@@ -26,7 +27,17 @@ export function AuthProvider({ children }) {
           });
           try {
             const tokenResult = await firebaseUser.getIdTokenResult();
-            setUserRole(tokenResult.claims.role || null);
+            let resolvedRole = tokenResult.claims.role || null;
+
+            // Fallback: check Firestore if custom claim is not yet attached
+            if (!resolvedRole) {
+              const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
+              if (studentDoc) {
+                resolvedRole = studentDoc.role || 'student';
+              }
+            }
+
+            setUserRole(resolvedRole);
             localStorage.setItem('token', tokenResult.token);
           } catch (error) {
             console.error('Could not read Firebase ID token claims:', error);
