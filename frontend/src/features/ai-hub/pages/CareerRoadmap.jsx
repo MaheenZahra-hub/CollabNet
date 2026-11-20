@@ -1,25 +1,419 @@
+import { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
+import { useAuth } from '../../../context/authContext';
+import { getStudentFirestoreDoc } from '../../../services/studentService';
+import SubPageHeader from '../../student/components/SubPageHeader';
+import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
 
-/**
- * AI Career Roadmap Page (Placeholder)
- * Visual scaffold for generating personalized career and learning paths.
- */
+const ROADMAP_TRACKS = {
+  fullstack: {
+    label: 'Full-Stack Software Engineer',
+    summary: 'Master modern frontend architecture, REST/real-time APIs, relational & document databases, and cloud deployment.',
+    recommendedSkills: ['React', 'JavaScript', 'Node.js', 'Express', 'MySQL', 'MongoDB', 'Firebase', 'Git'],
+    phases: [
+      {
+        id: 'fs-1',
+        phase: 'Phase 01 • Foundation',
+        title: 'Component Architecture & State Management',
+        duration: 'Weeks 1–3',
+        tasks: [
+          'Build modular React views with reusable layout shells and accessible form validation.',
+          'Implement client-side routing with role-based route guards and protected layouts.',
+        ],
+      },
+      {
+        id: 'fs-2',
+        phase: 'Phase 02 • Backend & Data',
+        title: 'API Design, Auth & Database Security',
+        duration: 'Weeks 4–6',
+        tasks: [
+          'Design normalized relational schemas or Firestore document collections with strict security rules.',
+          'Implement JWT / Firebase token verification and structured error handling.',
+        ],
+      },
+      {
+        id: 'fs-3',
+        phase: 'Phase 03 • Production Capstone',
+        title: 'Team Collaboration & Deployed Showcase',
+        duration: 'Weeks 7–10',
+        tasks: [
+          'Collaborate via Git feature branches, pull request reviews, and CI checks.',
+          'Deploy a live full-stack application and publish it to your CollabNet Portfolio.',
+        ],
+      },
+    ],
+  },
+  ai: {
+    label: 'AI / Machine Learning Engineer',
+    summary: 'Transition from Python data manipulation to applied LLM workflows, evaluation pipelines, and intelligent web apps.',
+    recommendedSkills: ['Python', 'NumPy', 'Pandas', 'Machine Learning', 'REST APIs', 'React', 'Firebase'],
+    phases: [
+      {
+        id: 'ai-1',
+        phase: 'Phase 01 • Core Toolkit',
+        title: 'Data Pipelines & Classical ML',
+        duration: 'Weeks 1–3',
+        tasks: [
+          'Clean, vectorize, and visualize structured datasets with NumPy, Pandas, and Matplotlib.',
+          'Benchmark classification/regression models with cross-validation metrics.',
+        ],
+      },
+      {
+        id: 'ai-2',
+        phase: 'Phase 02 • Applied AI & Agents',
+        title: 'Prompt Engineering, RAG & Structured Outputs',
+        duration: 'Weeks 4–6',
+        tasks: [
+          'Build retrieval-augmented workflows over domain documents with schema-validated JSON responses.',
+          'Integrate AI endpoints into an interactive frontend interface.',
+        ],
+      },
+      {
+        id: 'ai-3',
+        phase: 'Phase 03 • Capstone Build',
+        title: 'End-to-End AI Product Prototype',
+        duration: 'Weeks 7–10',
+        tasks: [
+          'Ship an AI-assisted student or domain tool with latency and fallback handling.',
+          'Document architecture and evaluation results in your portfolio.',
+        ],
+      },
+    ],
+  },
+  uiux: {
+    label: 'Product & UI/UX Designer',
+    summary: 'Design accessible, high-contrast user interfaces from user research and wireframes to interactive Figma prototypes.',
+    recommendedSkills: ['Figma', 'UI/UX Design', 'Wireframing', 'Design Systems', 'HTML', 'CSS', 'React'],
+    phases: [
+      {
+        id: 'ux-1',
+        phase: 'Phase 01 • Research & Flows',
+        title: 'Information Architecture & User Journeys',
+        duration: 'Weeks 1–3',
+        tasks: [
+          'Conduct user task audits and map end-to-end onboarding and dashboard flows.',
+          'Draft low-fidelity wireframes validating layout hierarchy and navigation.',
+        ],
+      },
+      {
+        id: 'ux-2',
+        phase: 'Phase 02 • Design Systems',
+        title: 'Tokens, Typography & Responsive Grids',
+        duration: 'Weeks 4–6',
+        tasks: [
+          'Standardize color palettes, spacing scales, badges, and empty-state patterns.',
+          'Verify WCAG AA color contrast and keyboard focus states across breakpoints.',
+        ],
+      },
+      {
+        id: 'ux-3',
+        phase: 'Phase 03 • Handoff & Case Study',
+        title: 'Interactive Prototype & Developer Handoff',
+        duration: 'Weeks 7–10',
+        tasks: [
+          'Partner with student developers on a CollabNet project to ship your UI live.',
+          'Publish a before/after UI/UX case study to your portfolio.',
+        ],
+      },
+    ],
+  },
+};
+
 export default function CareerRoadmap() {
+  const { user, currentUser } = useAuth();
+  const activeUser = user || currentUser;
+
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedTrack, setSelectedTrack] = useState('fullstack');
+  const [completedSteps, setCompletedSteps] = useState({});
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadProfile() {
+      if (!activeUser?.uid) {
+        setLoading(false);
+        return;
+      }
+      try {
+        setLoading(true);
+        const docData = await getStudentFirestoreDoc(activeUser.uid);
+        if (mounted) setProfile(docData);
+      } catch (err) {
+        console.error('Failed to load profile for Career Roadmap:', err);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+    loadProfile();
+    return () => {
+      mounted = false;
+    };
+  }, [activeUser?.uid]);
+
+  const track = ROADMAP_TRACKS[selectedTrack];
+  const studentSkills = useMemo(
+    () => (Array.isArray(profile?.skills) ? profile.skills : []),
+    [profile?.skills]
+  );
+
+  const skillComparison = useMemo(() => {
+    const lowerOwned = studentSkills.map((s) => s.toLowerCase());
+    return track.recommendedSkills.map((skill) => ({
+      name: skill,
+      acquired: lowerOwned.includes(skill.toLowerCase()),
+    }));
+  }, [studentSkills, track]);
+
+  const totalTasks = track.phases.reduce((acc, p) => acc + p.tasks.length, 0);
+  const completedCount = track.phases.reduce(
+    (acc, p) =>
+      acc + p.tasks.filter((_, idx) => Boolean(completedSteps[`${p.id}-${idx}`])).length,
+    0
+  );
+  const progressPercent = Math.round((completedCount / totalTasks) * 100);
+
+  const toggleTask = (key) => {
+    setCompletedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   return (
-    <>
+    <div className="sd-shell">
       <Navbar />
-      <main className="section-container" style={{ padding: '80px 0', minHeight: '60vh' }}>
-        <div className="section-heading">
-          <span className="section-label">AI HUB</span>
-          <h2>Career <span>Roadmap</span></h2>
-          <p>Explore suggested learning milestones and skill roadmaps powered by Gemini.</p>
-        </div>
-        <div style={{ textAlign: 'center', color: 'var(--gray)', fontSize: '14px' }}>
-          Module interface is being constructed.
-        </div>
+
+      <main className="sd-main">
+        <SubPageHeader
+          sectionLabel="AI HUB • GUIDED PATHWAY"
+          currentPage="Career Roadmap"
+          title="Personalized Career Roadmap"
+          description="Select a target engineering or product track to benchmark your current profile skills and track milestone completion."
+          actions={
+            <Link
+              to="/student-onboarding"
+              className="sd-focusable"
+              style={{
+                padding: '10px 16px',
+                borderRadius: '10px',
+                border: '1px solid var(--blue-border)',
+                backgroundColor: 'var(--blue-light)',
+                color: 'var(--blue-dark)',
+                fontSize: '12.5px',
+                fontWeight: 700,
+              }}
+            >
+              Update Profile Skills
+            </Link>
+          }
+        />
+
+        {/* Track Selector Pills */}
+        <section
+          aria-label="Target career tracks"
+          className="sd-card"
+          style={{
+            padding: '16px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {Object.entries(ROADMAP_TRACKS).map(([key, item]) => {
+              const isActive = selectedTrack === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSelectedTrack(key)}
+                  className="sd-focusable"
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: '10px',
+                    border: isActive ? '1px solid var(--blue)' : '1px solid var(--border)',
+                    backgroundColor: isActive ? 'var(--blue)' : 'var(--white)',
+                    color: isActive ? '#FFFFFF' : 'var(--dark-gray)',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="sd-badge sd-badge-blue">
+            {completedCount} of {totalTasks} Milestones Done ({progressPercent}%)
+          </span>
+        </section>
+
+        {loading ? (
+          <SubPageGridSkeleton count={3} />
+        ) : (
+          <div className="sd-grid">
+            {/* Left Column: Track Overview & Phase Checklists */}
+            <div className="sd-col-left">
+              <section className="sd-card" style={{ padding: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--black)' }}>
+                      {track.label}
+                    </h2>
+                    <p style={{ margin: '6px 0 0 0', fontSize: '13.5px', color: 'var(--gray)', lineHeight: 1.6 }}>
+                      {track.summary}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <div style={{ marginTop: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700, marginBottom: '6px' }}>
+                    <span style={{ color: 'var(--dark-gray)' }}>Roadmap Progress</span>
+                    <span style={{ color: 'var(--blue)' }}>{progressPercent}%</span>
+                  </div>
+                  <div style={{ width: '100%', height: '8px', borderRadius: '999px', backgroundColor: 'var(--blue-light)', overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        width: `${progressPercent}%`,
+                        height: '100%',
+                        borderRadius: '999px',
+                        backgroundColor: 'var(--blue)',
+                        transition: 'width 0.3s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {track.phases.map((phase) => (
+                <section key={phase.id} className="sd-card" style={{ padding: '22px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                    <div>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--blue)', letterSpacing: '0.04em' }}>
+                        {phase.phase}
+                      </span>
+                      <h3 style={{ margin: '2px 0 0 0', fontSize: '16px', fontWeight: 700, color: 'var(--black)' }}>
+                        {phase.title}
+                      </h3>
+                    </div>
+                    <span className="sd-badge sd-badge-slate">{phase.duration}</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {phase.tasks.map((taskText, idx) => {
+                      const taskKey = `${phase.id}-${idx}`;
+                      const isDone = Boolean(completedSteps[taskKey]);
+                      return (
+                        <label
+                          key={taskKey}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '12px',
+                            padding: '12px 14px',
+                            borderRadius: '12px',
+                            border: `1px solid ${isDone ? 'var(--blue-border)' : 'var(--border)'}`,
+                            backgroundColor: isDone ? 'var(--blue-light)' : 'var(--off-white)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isDone}
+                            onChange={() => toggleTask(taskKey)}
+                            style={{ marginTop: '3px', accentColor: 'var(--blue)', width: '16px', height: '16px' }}
+                          />
+                          <span
+                            style={{
+                              fontSize: '13px',
+                              lineHeight: 1.55,
+                              color: isDone ? 'var(--blue-dark)' : 'var(--dark-gray)',
+                              textDecoration: isDone ? 'line-through' : 'none',
+                              fontWeight: isDone ? 600 : 500,
+                            }}
+                          >
+                            {taskText}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+
+            {/* Right Column: Skill Gap Breakdown */}
+            <aside className="sd-col-right" aria-label="Skill readiness analysis">
+              <section className="sd-card" style={{ padding: '22px' }}>
+                <h2 style={{ margin: '0 0 6px 0', fontSize: '15.5px', fontWeight: 700 }}>
+                  Skill Gap Analysis
+                </h2>
+                <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: 'var(--gray)', lineHeight: 1.55 }}>
+                  Compared against the {studentSkills.length} skill{studentSkills.length === 1 ? '' : 's'} on your student profile.
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {skillComparison.map((item) => (
+                    <div
+                      key={item.name}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '9px 12px',
+                        borderRadius: '10px',
+                        backgroundColor: 'var(--off-white)',
+                        border: '1px solid var(--border)',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span style={{ color: 'var(--black)' }}>{item.name}</span>
+                      <span
+                        style={{
+                          padding: '2px 9px',
+                          borderRadius: '999px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          backgroundColor: item.acquired ? '#ECFDF5' : 'var(--blue-light)',
+                          color: item.acquired ? '#047857' : 'var(--blue-dark)',
+                        }}
+                      >
+                        {item.acquired ? '✓ On Profile' : 'Recommended'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <Link
+                    to="/student/projects"
+                    className="btn btn-primary"
+                    style={{ width: '100%', textAlign: 'center' }}
+                  >
+                    Start a Practice Project
+                  </Link>
+                  <Link
+                    to="/student/discovery"
+                    className="btn btn-outline"
+                    style={{ width: '100%', textAlign: 'center' }}
+                  >
+                    Find Study Teammates
+                  </Link>
+                </div>
+              </section>
+            </aside>
+          </div>
+        )}
       </main>
+
       <Footer />
-    </>
+    </div>
   );
 }
