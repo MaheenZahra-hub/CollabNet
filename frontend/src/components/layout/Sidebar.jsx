@@ -72,7 +72,7 @@ const STUDENT_NAV_ITEMS = [
   },
 ];
 
-export default function Sidebar({ collapsed = false, onToggle }) {
+export default function Sidebar({ isHidden = false, onToggle }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -87,6 +87,44 @@ export default function Sidebar({ collapsed = false, onToggle }) {
     }
   };
 
+  // Floating retrieve button when sidebar is hidden
+  if (isHidden) {
+    return (
+      <button
+        type="button"
+        onClick={onToggle}
+        title="Retrieve workspace menu"
+        aria-label="Retrieve workspace menu"
+        style={{
+          position: 'fixed',
+          left: 0,
+          top: '88px',
+          zIndex: 40,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '10px 14px 10px 12px',
+          backgroundColor: '#4F46E5',
+          color: '#FFFFFF',
+          border: 'none',
+          borderTopRightRadius: '14px',
+          borderBottomRightRadius: '14px',
+          boxShadow: '0 4px 14px rgba(79, 70, 229, 0.28)',
+          cursor: 'pointer',
+          fontSize: '13px',
+          fontWeight: 600,
+        }}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+        <span>Menu</span>
+      </button>
+    );
+  }
+
   return (
     <aside
       aria-label="Student workspace navigation"
@@ -94,19 +132,18 @@ export default function Sidebar({ collapsed = false, onToggle }) {
         position: 'sticky',
         top: 0,
         height: '100vh',
-        width: collapsed ? '64px' : '245px',
+        width: '245px',
         flexShrink: 0,
         display: 'flex',
         backgroundColor: '#4338CA',
         borderTopRightRadius: '26px',
         borderBottomRightRadius: '26px',
         boxShadow: '4px 0 20px rgba(79, 70, 229, 0.08)',
-        transition: 'width 0.22s ease',
         overflow: 'hidden',
         zIndex: 30,
       }}
     >
-      {/* Left Primary Indigo Icon Rail (matches site #4F46E5 buttons/accents) */}
+      {/* Left Primary Indigo Icon Rail (#4F46E5) */}
       <div
         style={{
           width: '64px',
@@ -121,12 +158,12 @@ export default function Sidebar({ collapsed = false, onToggle }) {
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', width: '100%' }}>
-          {/* Hide / Retrieve Toggle Button */}
+          {/* Hide Menu Button */}
           <button
             type="button"
             onClick={onToggle}
-            title={collapsed ? 'Expand menu' : 'Hide menu'}
-            aria-label={collapsed ? 'Expand menu' : 'Hide menu'}
+            title="Hide menu"
+            aria-label="Hide menu"
             style={{
               width: '36px',
               height: '36px',
@@ -141,17 +178,7 @@ export default function Sidebar({ collapsed = false, onToggle }) {
               marginBottom: '12px',
             }}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ transform: collapsed ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}
-            >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
           </button>
@@ -209,92 +236,106 @@ export default function Sidebar({ collapsed = false, onToggle }) {
         </button>
       </div>
 
-      {/* Right Deep Indigo Label Drawer (#4338CA, matches site indigo badges/accents) */}
-      {!collapsed && (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            paddingTop: '22px',
-            paddingBottom: '20px',
-            paddingLeft: '14px',
-            paddingRight: 0,
-          }}
-        >
-          <div>
-            {/* Workspace Header */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                color: '#FFFFFF',
-                fontWeight: 700,
-                fontSize: '16px',
-                padding: '6px 12px 24px 8px',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              <span>CollabNet</span>
-            </div>
-
-            {/* Label Navigation Links */}
-            <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {STUDENT_NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={`drawer-${item.to}`}
-                  to={item.to}
-                  style={({ isActive }) => ({
-                    display: 'flex',
-                    alignItems: 'center',
-                    height: '42px',
-                    paddingLeft: '16px',
-                    paddingRight: '12px',
-                    borderTopLeftRadius: '14px',
-                    borderBottomLeftRadius: '14px',
-                    borderTopRightRadius: 0,
-                    borderBottomRightRadius: 0,
-                    textDecoration: 'none',
-                    fontSize: '13.5px',
-                    fontWeight: isActive ? 700 : 500,
-                    color: isActive ? '#4F46E5' : 'rgba(255,255,255,0.9)',
-                    backgroundColor: isActive ? '#F8FAFC' : 'transparent',
-                    transition: 'background-color 0.15s ease, color 0.15s ease',
-                    whiteSpace: 'nowrap',
-                  })}
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-
-          {/* Bottom Log Out Label */}
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
+      {/* Right Deep Indigo Label Drawer (#4338CA) */}
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          paddingTop: '22px',
+          paddingBottom: '20px',
+          paddingLeft: '14px',
+          paddingRight: 0,
+        }}
+      >
+        <div>
+          {/* Workspace Header + Hide button */}
+          <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              height: '40px',
-              paddingLeft: '16px',
-              border: 'none',
-              backgroundColor: 'transparent',
-              color: 'rgba(255,255,255,0.9)',
-              fontSize: '13.5px',
-              fontWeight: 500,
-              cursor: 'pointer',
-              textAlign: 'left',
-              whiteSpace: 'nowrap',
+              justifyContent: 'space-between',
+              color: '#FFFFFF',
+              fontWeight: 700,
+              fontSize: '16px',
+              padding: '6px 14px 24px 8px',
+              letterSpacing: '-0.01em',
             }}
           >
-            {loggingOut ? 'Logging out...' : 'Log Out'}
-          </button>
+            <span>CollabNet</span>
+            <button
+              type="button"
+              onClick={onToggle}
+              style={{
+                border: 'none',
+                background: 'rgba(255,255,255,0.14)',
+                color: '#FFFFFF',
+                fontSize: '11px',
+                fontWeight: 600,
+                padding: '4px 8px',
+                borderRadius: '8px',
+                cursor: 'pointer',
+              }}
+            >
+              Hide
+            </button>
+          </div>
+
+          {/* Label Navigation Links */}
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {STUDENT_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={`drawer-${item.to}`}
+                to={item.to}
+                style={({ isActive }) => ({
+                  display: 'flex',
+                  alignItems: 'center',
+                  height: '42px',
+                  paddingLeft: '16px',
+                  paddingRight: '12px',
+                  borderTopLeftRadius: '14px',
+                  borderBottomLeftRadius: '14px',
+                  borderTopRightRadius: 0,
+                  borderBottomRightRadius: 0,
+                  textDecoration: 'none',
+                  fontSize: '13.5px',
+                  fontWeight: isActive ? 700 : 500,
+                  color: isActive ? '#4F46E5' : 'rgba(255,255,255,0.9)',
+                  backgroundColor: isActive ? '#F8FAFC' : 'transparent',
+                  transition: 'background-color 0.15s ease, color 0.15s ease',
+                  whiteSpace: 'nowrap',
+                })}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
         </div>
-      )}
+
+        {/* Bottom Log Out Label */}
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            height: '40px',
+            paddingLeft: '16px',
+            border: 'none',
+            backgroundColor: 'transparent',
+            color: 'rgba(255,255,255,0.9)',
+            fontSize: '13.5px',
+            fontWeight: 500,
+            cursor: 'pointer',
+            textAlign: 'left',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {loggingOut ? 'Logging out...' : 'Log Out'}
+        </button>
+      </div>
     </aside>
   );
 }

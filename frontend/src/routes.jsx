@@ -7,6 +7,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
+import StudentLayout from './components/layout/StudentLayout';
 
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
@@ -36,35 +37,36 @@ export default function AppRoutes() {
 
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
-        {/* Student Workspace */}
+        {/* Student Workspace with Persistent Side Menu */}
         <Route element={<RoleBasedRoute allowedRoles={['student']} />}>
-        
-          {/* Student Onboarding */}
-          <Route path="/student-onboarding" element={<StudentOnboarding />} />
-          <Route path="/student/onboarding" element={<StudentOnboarding />} />
+          <Route element={<StudentLayout />}>
+            {/* Student Onboarding */}
+            <Route path="/student-onboarding" element={<StudentOnboarding />} />
+            <Route path="/student/onboarding" element={<StudentOnboarding />} />
 
-          {/* Dashboard routes */}
-          <Route path="/student-dashboard" element={<StudentDashboard />} />
-          <Route path="/student/dashboard" element={<StudentDashboard />} />
+            {/* Dashboard routes */}
+            <Route path="/student-dashboard" element={<StudentDashboard />} />
+            <Route path="/student/dashboard" element={<StudentDashboard />} />
 
-          {/* Profile & Portfolio routes */}
-          <Route path="/student/profile" element={<StudentPortfolio />} />
-          <Route path="/student/portfolio" element={<StudentPortfolio />} />
+            {/* Profile & Portfolio routes */}
+            <Route path="/student/profile" element={<StudentPortfolio />} />
+            <Route path="/student/portfolio" element={<StudentPortfolio />} />
 
-          {/* Teammate Discovery */}
-          <Route path="/student/discovery" element={<TeammateDiscovery />} />
+            {/* Teammate Discovery */}
+            <Route path="/student/discovery" element={<TeammateDiscovery />} />
 
-          {/* Opportunities & Projects (prevents catch-all redirect to /) */}
-          <Route path="/student/opportunities" element={<StudentDashboard />} />
-          <Route path="/student/projects" element={<StudentDashboard />} />
+            {/* Opportunities & Projects (prevents catch-all redirect to /) */}
+            <Route path="/student/opportunities" element={<StudentDashboard />} />
+            <Route path="/student/projects" element={<StudentDashboard />} />
 
-          {/* AI Career Roadmap (both short and descriptive paths) */}
-          <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
-          <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+            {/* AI Career Roadmap (both short and descriptive paths) */}
+            <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
+            <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
 
-          {/* AI Portfolio Builder (both short and descriptive paths) */}
-          <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
-          <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
+            {/* AI Portfolio Builder (both short and descriptive paths) */}
+            <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
+            <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
+          </Route>
         </Route>
 
         {/* Organization Workspace */}
