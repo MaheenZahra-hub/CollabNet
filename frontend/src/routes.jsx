@@ -30,6 +30,7 @@ import StudentOnboarding from './features/student/pages/StudentOnboarding';
 import MyProjects from './features/student/pages/MyProjects';
 import MyTeams from './features/student/pages/MyTeams';
 import OpportunityFeed from './features/student/pages/OpportunityFeed';
+import StudentSettings from './features/student/pages/StudentSettings';
 
 export default function AppRoutes() {
   return (
@@ -65,7 +66,9 @@ export default function AppRoutes() {
             {/* Student Sub-Pages */}
             <Route path="/student/projects" element={<MyProjects />} />
             <Route path="/student/teams" element={<MyTeams />} />
+            <Route path="/student/applications" element={<MyTeams />} />
             <Route path="/student/opportunities" element={<OpportunityFeed />} />
+            <Route path="/student/settings" element={<StudentSettings />} />
 
             {/* Profile & Portfolio routes */}
             <Route path="/student/profile" element={<StudentProfile />} />
