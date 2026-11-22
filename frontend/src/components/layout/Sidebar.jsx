@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
+import ConfirmModal from '../ui/ConfirmModal';
 
 const STUDENT_NAV_ITEMS = [
   {
@@ -120,17 +121,21 @@ export default function Sidebar({
   const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [hoveredItem, setHoveredItem] = useState(null);
 
   const collapsed = !isMobile && isHidden;
 
-  const handleLogout = async () => {
+  const handleLogoutConfirm = async () => {
     setLoggingOut(true);
     try {
       if (isMobile && onMobileClose) onMobileClose();
       await logout();
+      setLogoutConfirmOpen(false);
       navigate('/', { replace: true });
+    } catch {
+      setLogoutConfirmOpen(false);
     } finally {
       setLoggingOut(false);
     }
@@ -144,6 +149,21 @@ export default function Sidebar({
 
   return (
     <>
+      <ConfirmModal
+        isOpen={logoutConfirmOpen}
+        title="Log Out of CollabNet?"
+        message="Are you sure you want to log out? You will need to sign in again to access your student workspace and projects."
+        confirmLabel="Log Out"
+        cancelLabel="Cancel"
+        loading={loggingOut}
+        loadingLabel="Logging out..."
+        variant="danger"
+        onCancel={() => {
+          if (!loggingOut) setLogoutConfirmOpen(false);
+        }}
+        onConfirm={handleLogoutConfirm}
+      />
+
       {/* Mobile Backdrop Overlay */}
       {isMobile && mobileOpen && (
         <div
@@ -304,7 +324,6 @@ export default function Sidebar({
                     textDecoration: 'none',
                   }}
                 >
-                  {/* Left Column (64px / 68px): Centered Icon */}
                   <div
                     style={{
                       width: collapsed ? '68px' : '64px',
@@ -348,7 +367,6 @@ export default function Sidebar({
                     </span>
                   </div>
 
-                  {/* Floating Hover Tooltip in Collapsed State */}
                   {collapsed && hoveredItem === item.to && (
                     <span
                       role="tooltip"
@@ -373,7 +391,6 @@ export default function Sidebar({
                     </span>
                   )}
 
-                  {/* Right Column: Label Pill Aligned Horizontally with Icon */}
                   {!collapsed && (
                     <div
                       style={{
@@ -410,7 +427,7 @@ export default function Sidebar({
         {/* Bottom Log Out Row */}
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => setLogoutConfirmOpen(true)}
           disabled={loggingOut}
           onMouseEnter={() => setHoveredItem('logout')}
           onMouseLeave={() => setHoveredItem(null)}
