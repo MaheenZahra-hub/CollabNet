@@ -526,6 +526,7 @@ export const approveOrganizationApplication = async (req, res) => {
     const profileSnapshot = await organizationRef.get();
     const profile = {
       uid,
+      role: 'organization',
       ...application.profile,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       ...(profileSnapshot.exists ? {} : { createdAt: admin.firestore.FieldValue.serverTimestamp() }),
@@ -611,7 +612,7 @@ export const registerOrganizationAccount = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      data: { uid: userRecord.uid },
+      data: { uid: userRecord.uid, role: 'organization' },
     });
   } catch (error) {
     if (userRecord?.uid) {
@@ -660,6 +661,7 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
 
     const profileToSave = {
       uid: orgUid,
+      role: 'organization',
       ...payload,
       socialLinks: {
         ...(existingProfile.socialLinks || {}),
@@ -674,6 +676,7 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
     return res.status(existingSnapshot.exists ? 200 : 201).json({
       success: true,
       created: !existingSnapshot.exists,
+      role: 'organization',
       message: existingSnapshot.exists ? 'Organization profile updated successfully.' : 'Organization profile created successfully.',
     });
   } catch (error) {
