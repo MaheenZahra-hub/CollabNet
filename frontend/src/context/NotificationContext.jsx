@@ -21,18 +21,26 @@ export function NotificationProvider({ children }) {
       {children}
       {/* Toast popup renderer */}
       {notification && (
-        <div 
+        <div
+          role="status"
+          aria-live="polite"
           style={{
             position: 'fixed',
             bottom: '24px',
             right: '24px',
             padding: '12px 20px',
             borderRadius: '8px',
-            background: notification.type === 'error' ? '#ef4444' : '#2563eb',
+            background:
+              notification.type === 'error'
+                ? '#ef4444'
+                : notification.type === 'success'
+                ? '#16a34a'
+                : '#2563eb',
             color: '#ffffff',
             fontSize: '13px',
+            fontWeight: 600,
             boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-            zIndex: 9999
+            zIndex: 9999,
           }}
         >
           {notification.message}

@@ -91,6 +91,62 @@ export const saveStudentOnboarding = async (uid, formData) => {
 };
 
 /**
+ * Updates students/{user_uid} in Firestore with complete Student Profile fields.
+ * Uses { merge: true } so existing account fields and portfolio items remain untouched.
+ * @param {string} uid - Authenticated Firebase user UID.
+ * @param {object} formData - Validated StudentProfile form fields.
+ */
+export const updateStudentProfile = async (uid, formData) => {
+  if (!uid) {
+    throw new Error('Authenticated user ID is required to update profile.');
+  }
+
+  const sanitizeTags = (list) =>
+    Array.from(
+      new Set(
+        (list || [])
+          .map((item) => normalizeText(String(item)))
+          .filter((item) => item.length > 0 && item.length <= 40)
+      )
+    );
+
+  const cleanFullName = normalizeText(formData.fullName);
+  const cleanUniversity = normalizeText(formData.university);
+  const cleanDegree = normalizeText(formData.degree);
+  const cleanSemester = normalizeText(formData.semester);
+
+  const payload = {
+    uid,
+    role: 'student',
+    fullName: cleanFullName,
+    name: cleanFullName,
+    headline: normalizeText(formData.headline || '').slice(0, 120),
+    bio: (formData.bio || '').trim().slice(0, 250),
+    university: cleanUniversity,
+    degree: cleanDegree,
+    semester: cleanSemester,
+    graduationYear: Number(formData.graduationYear),
+    skills: sanitizeTags(formData.skills),
+    tools: sanitizeTags(formData.tools),
+    softSkills: sanitizeTags(formData.softSkills),
+    interests: Array.isArray(formData.interests) ? formData.interests : [],
+    links: {
+      github: normalizeUrl(formData.githubUrl),
+      linkedin: normalizeUrl(formData.linkedinUrl),
+      portfolio: normalizeUrl(formData.portfolioUrl),
+    },
+    alternateEmail: (formData.alternateEmail || '').trim().toLowerCase(),
+    phone: (formData.phone || '').trim(),
+    profileCompleted: true,
+    updatedAt: serverTimestamp(),
+  };
+
+  const studentRef = doc(db, 'students', uid);
+  await setDoc(studentRef, payload, { merge: true });
+  return payload;
+};
+
+/**
  * Fetches custom portfolio showcase items from students/{uid}/portfolioItems.
  */
 export const getStudentPortfolioItems = async (uid) => {

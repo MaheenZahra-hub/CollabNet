@@ -33,7 +33,7 @@ function DashboardSkeleton() {
 }
 
 export default function StudentDashboard() {
-  const { user, currentUser } = useAuth();
+  const { user, currentUser, studentProfile } = useAuth();
   const activeUser = user || currentUser;
 
   const [profile, setProfile] = useState(null);
@@ -80,6 +80,12 @@ export default function StudentDashboard() {
       isSubscribed = false;
     };
   }, [activeUser?.uid]);
+
+  useEffect(() => {
+    if (studentProfile) {
+      setProfile((prev) => ({ ...(prev || {}), ...studentProfile }));
+    }
+  }, [studentProfile]);
 
   const calculateCompletion = () => {
     if (!profile) return 30;
@@ -132,7 +138,7 @@ export default function StudentDashboard() {
       primaryLabel: 'Find Teammates',
       primaryTo: '/student/discovery',
       secondaryLabel: 'Update Profile Tags',
-      secondaryTo: '/student-onboarding',
+      secondaryTo: '/student/profile',
     },
     saved: {
       title: 'No saved opportunities',
@@ -299,7 +305,7 @@ export default function StudentDashboard() {
                   </div>
                 </div>
                 <Link
-                  to="/student-onboarding"
+                  to="/student/profile"
                   className="sd-focusable"
                   style={{
                     textDecoration: 'none',
@@ -720,7 +726,7 @@ export default function StudentDashboard() {
 
                   <div style={{ paddingTop: '14px', borderTop: '1px solid #F1F5F9' }}>
                     <Link
-                      to="/student-onboarding"
+                      to="/student/profile"
                       className="sd-focusable"
                       style={{
                         display: 'block',

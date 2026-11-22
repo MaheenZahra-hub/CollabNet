@@ -22,6 +22,7 @@ import ForgotPassword from './features/auth/pages/ForgotPassword';
 import StudentDashboard from './features/student/pages/StudentDashboard';
 import OrgDashboard from './features/organization/pages/OrgDashboard';
 import CareerRoadmap from './features/ai-hub/pages/CareerRoadmap';
+import StudentProfile from './features/student/pages/StudentProfile';
 import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
@@ -43,7 +44,6 @@ export default function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
 
-      
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
         {/* Student Workspace with Persistent Side Menu */}
@@ -68,7 +68,8 @@ export default function AppRoutes() {
             <Route path="/student/opportunities" element={<OpportunityFeed />} />
 
             {/* Profile & Portfolio routes */}
-            <Route path="/student/profile" element={<StudentPortfolio />} />
+            <Route path="/student/profile" element={<StudentProfile />} />
+            <Route path="/profile/edit" element={<StudentProfile />} />
             <Route path="/student/portfolio" element={<StudentPortfolio />} />
 
             {/* Teammate Discovery */}
