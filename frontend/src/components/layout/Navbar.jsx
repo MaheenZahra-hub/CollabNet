@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authContext';
 import { useNotification } from '../../context/notificationContext';
 import { getStudentFirestoreDoc } from '../../services/studentService';
+import ConfirmModal from '../ui/ConfirmModal';
 import Spinner from '../ui/Spinner';
 
 /**
@@ -14,6 +15,7 @@ import Spinner from '../ui/Spinner';
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [profileName, setProfileName] = useState('');
   const dropdownRef = useRef(null);
@@ -107,14 +109,20 @@ export default function Navbar() {
     };
   }, [user?.uid, user?.displayName, userRole, studentProfile]);
 
-  const handleSignOut = async () => {
+  const openLogoutConfirmation = () => {
+    setProfileMenuOpen(false);
+    setMobileOpen(false);
+    setLogoutConfirmOpen(true);
+  };
+
+  const handleSignOutConfirm = async () => {
     setSigningOut(true);
     try {
       await logout();
-      setProfileMenuOpen(false);
-      setMobileOpen(false);
+      setLogoutConfirmOpen(false);
       navigate('/', { replace: true });
     } catch (error) {
+      setLogoutConfirmOpen(false);
       showNotification(error?.message || 'Unable to sign out. Please try again.', 'error');
     } finally {
       setSigningOut(false);
@@ -202,7 +210,7 @@ export default function Navbar() {
           <button
             type="button"
             className="btn btn-outline nav-signout-danger"
-            onClick={handleSignOut}
+            onClick={openLogoutConfirmation}
             disabled={signingOut}
           >
             {signingOut && <Spinner size="small" inline label="Signing out" />}
@@ -318,7 +326,7 @@ export default function Navbar() {
                 type="button"
                 role="menuitem"
                 className="nav-dropdown-item nav-dropdown-signout"
-                onClick={handleSignOut}
+                onClick={openLogoutConfirmation}
                 disabled={signingOut}
               >
                 {signingOut ? (
@@ -362,7 +370,7 @@ export default function Navbar() {
         <button
           type="button"
           className="btn btn-outline"
-          onClick={handleSignOut}
+          onClick={openLogoutConfirmation}
           disabled={signingOut}
         >
           {signingOut && <Spinner size="small" inline label="Signing out" />}
@@ -373,65 +381,82 @@ export default function Navbar() {
   };
 
   return (
-    <header className="navbar">
-      <div className="nav-container">
-        {/* Brand Logo */}
-        <Link
-          to={user && userRole === 'student' ? '/student-dashboard' : '/'}
-          className="logo"
-          onClick={closeAllMenus}
-        >
-          <div className="logo-mark">C</div>
-          <div className="logo-name">
-            Collab<span>Net</span>
-          </div>
-        </Link>
+    <>
+      <ConfirmModal
+        isOpen={logoutConfirmOpen}
+        title="Sign Out of CollabNet?"
+        message="Are you sure you want to sign out? You will need to log in again to access your workspace and projects."
+        confirmLabel="Sign Out"
+        cancelLabel="Cancel"
+        loading={signingOut}
+        loadingLabel="Signing Out..."
+        variant="danger"
+        onCancel={() => {
+          if (!signingOut) setLogoutConfirmOpen(false);
+        }}
+        onConfirm={handleSignOutConfirm}
+      />
 
-        {/* Desktop & Mobile Navigation Links */}
-        <nav className={`nav-links ${mobileOpen ? 'open' : ''}`} aria-label="Primary navigation">
-          {userRole === 'organization' && (
-            <Link
-              to="/org-dashboard"
-              className={location.pathname === '/org-dashboard' ? 'active' : undefined}
-              aria-current={location.pathname === '/org-dashboard' ? 'page' : undefined}
-              onClick={closeAllMenus}
-            >
-              Dashboard
-            </Link>
-          )}
+      <header className="navbar">
+        <div className="nav-container">
+          {/* Brand Logo */}
+          <Link
+            to={user && userRole === 'student' ? '/student-dashboard' : '/'}
+            className="logo"
+            onClick={closeAllMenus}
+          >
+            <div className="logo-mark">C</div>
+            <div className="logo-name">
+              Collab<span>Net</span>
+            </div>
+          </Link>
 
-          {anchorItems.map((item) => {
-            const isActive = activeSection === item.id;
-            return (
+          {/* Desktop & Mobile Navigation Links */}
+          <nav className={`nav-links ${mobileOpen ? 'open' : ''}`} aria-label="Primary navigation">
+            {userRole === 'organization' && (
               <Link
-                key={item.id}
-                to={`${anchorBase}#${item.id}`}
-                className={isActive ? 'active' : undefined}
-                aria-current={isActive ? item.ariaCurrent : undefined}
+                to="/org-dashboard"
+                className={location.pathname === '/org-dashboard' ? 'active' : undefined}
+                aria-current={location.pathname === '/org-dashboard' ? 'page' : undefined}
                 onClick={closeAllMenus}
               >
-                {item.label}
+                Dashboard
               </Link>
-            );
-          })}
+            )}
 
-          <div className="mobile-nav-actions">{renderAuthActions(true)}</div>
-        </nav>
+            {anchorItems.map((item) => {
+              const isActive = activeSection === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  to={`${anchorBase}#${item.id}`}
+                  className={isActive ? 'active' : undefined}
+                  aria-current={isActive ? item.ariaCurrent : undefined}
+                  onClick={closeAllMenus}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
 
-        {/* Authentication Quick Action Buttons */}
-        <div className="nav-actions">{renderAuthActions(false)}</div>
+            <div className="mobile-nav-actions">{renderAuthActions(true)}</div>
+          </nav>
 
-        {/* Mobile Hamburger Toggle Button */}
-        <button
-          type="button"
-          className="mobile-menu-btn"
-          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen((prev) => !prev)}
-        >
-          {mobileOpen ? '✕' : '☰'}
-        </button>
-      </div>
-    </header>
+          {/* Authentication Quick Action Buttons */}
+          <div className="nav-actions">{renderAuthActions(false)}</div>
+
+          {/* Mobile Hamburger Toggle Button */}
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+          >
+            {mobileOpen ? '✕' : '☰'}
+          </button>
+        </div>
+      </header>
+    </>
   );
 }
