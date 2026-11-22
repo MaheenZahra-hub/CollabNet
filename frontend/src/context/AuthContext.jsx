@@ -1,23 +1,22 @@
+/**
+ * @file AuthContext.jsx
+ * @description Global authentication provider managing Firebase session state, role claims, and Firestore role fallbacks.
+ */
+
 import { useState, useEffect } from 'react';
 import { onIdTokenChanged } from 'firebase/auth';
-import { auth } from '../config/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '../config/firebase';
 import { AuthContext } from './authContext';
 import { loginUser, logoutUser, setAuthTokenStorage, clearAuthTokenStorage } from '../services/authService';
-import { loginUser, logoutUser } from '../services/authService';
 import { getStudentFirestoreDoc } from '../services/studentService';
 
-/**
- * Authentication Context
- * Manages global user session, role, and auth status.
- * Supports both real Firebase auth subscriptions and local development states.
- */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [userRole, setUserRole] = useState(null);
   const [loading, setLoading] = useState(Boolean(auth));
 
   useEffect(() => {
-    // If Firebase Auth is initialized, listen for live auth state changes
     if (auth) {
       const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
@@ -27,26 +26,36 @@ export function AuthProvider({ children }) {
             displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
           });
           try {
-  const tokenResult = await firebaseUser.getIdTokenResult();
-  let resolvedRole = tokenResult.claims.role || null;
+            const tokenResult = await firebaseUser.getIdTokenResult();
+            let resolvedRole = tokenResult.claims.role || null;
 
-  // Fallback: check Firestore if custom claim is not yet attached
-  if (!resolvedRole) {
-    const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
-    if (studentDoc) {
-      resolvedRole = studentDoc.role || 'student';
-    }
-  }
+            // Fallback: check Firestore collections if custom claim is not yet attached
+            if (!resolvedRole) {
+              const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
+              if (studentDoc) {
+                resolvedRole = studentDoc.role || 'student';
+              } else if (db) {
+                const orgSnap = await getDoc(doc(db, 'organizations', firebaseUser.uid)).catch(() => null);
+                if (orgSnap?.exists()) {
+                  resolvedRole = orgSnap.data()?.role || 'organization';
+                }
+              }
+            }
 
-  const rememberMe = localStorage.getItem('authPersistence') === 'local';
+            const rememberMe = localStorage.getItem('authPersistence') === 'local';
 
-  setUserRole(resolvedRole);
-  setAuthTokenStorage(tokenResult.token, rememberMe);
-} catch (error) {
-  console.error('Could not read Firebase ID token claims:', error);
-  setUserRole(null);
-  clearAuthTokenStorage();
-}
+            setUserRole(resolvedRole);
+            setAuthTokenStorage(tokenResult.token, rememberMe);
+          } catch (error) {
+            console.error('Could not read Firebase ID token claims:', error);
+            setUserRole(null);
+            clearAuthTokenStorage();
+          }
+        } else {
+          setUser(null);
+          setUserRole(null);
+          clearAuthTokenStorage();
+        }
         setLoading(false);
       });
 
@@ -98,7 +107,7 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
-    currentUser: user, // Alias so both useAuth().user and useAuth().currentUser work smoothly
+    currentUser: user,
     userRole,
     loading,
     login,

@@ -1,3 +1,8 @@
+/**
+ * @file AuthEntry.jsx
+ * @description Entry screen allowing visitors to start Student registration, Organization registration, or Sign In.
+ */
+
 import { Building2, GraduationCap, LogIn } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -6,7 +11,7 @@ const choices = [
     title: 'Student registration',
     description: 'Build your profile, find project teammates, and discover opportunities across your university community.',
     action: 'Create a student account',
-    path: '/register-student',
+    path: '/register?role=student',
     icon: GraduationCap,
     variant: 'student',
   },
@@ -14,7 +19,7 @@ const choices = [
     title: 'Organization registration',
     description: 'Create your organization profile and connect with students interested in your events and opportunities.',
     action: 'Register an organization',
-    path: '/register-org',
+    path: '/register?role=organization',
     icon: Building2,
     variant: 'organization',
   },

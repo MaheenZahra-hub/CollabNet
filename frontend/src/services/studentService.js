@@ -65,6 +65,7 @@ export const saveStudentOnboarding = async (uid, formData) => {
 
   const payload = {
     uid,
+    role: 'student',
     fullName: cleanFullName,
     name: cleanFullName, // Preserves backward compatibility with RegisterStudent schema
     university: cleanUniversity,

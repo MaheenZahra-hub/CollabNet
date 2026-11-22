@@ -1,7 +1,7 @@
 /**
  * @file routes.jsx
  * @description Centralized React Router configuration.
- * Maps both clean URLs and explicit feature paths for Student and AI Hub modules.
+ * Maps public auth routes, unified role-based onboarding, and protected Student/Organization workspaces.
  */
 
 import { Routes, Route, Navigate } from 'react-router-dom';
@@ -12,6 +12,7 @@ import StudentLayout from './components/layout/StudentLayout';
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
 import AuthEntry from './features/auth/pages/AuthEntry';
+import Register from './features/auth/pages/Register';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
 import RegisterOrg from './features/auth/pages/RegisterOrg';
 import Login from './features/auth/pages/Login';
@@ -35,6 +36,8 @@ export default function AppRoutes() {
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/auth" element={<AuthEntry />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/signup" element={<Register />} />
       <Route path="/register-student" element={<RegisterStudent />} />
       <Route path="/register-org" element={<RegisterOrg />} />
       <Route path="/login" element={<Login />} />
@@ -81,6 +84,7 @@ export default function AppRoutes() {
         {/* Organization Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
           <Route path="/org-dashboard" element={<OrgDashboard />} />
+          <Route path="/org/dashboard" element={<OrgDashboard />} />
           <Route path="/org/profile" element={<RegisterOrg />} />
         </Route>
       </Route>
