@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from '../config/firebase';
 import { AuthContext } from './authContext';
+import { loginUser, logoutUser, setAuthTokenStorage, clearAuthTokenStorage } from '../services/authService';
 import { loginUser, logoutUser } from '../services/authService';
 import { getStudentFirestoreDoc } from '../services/studentService';
 
@@ -26,29 +27,26 @@ export function AuthProvider({ children }) {
             displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
           });
           try {
-            const tokenResult = await firebaseUser.getIdTokenResult();
-            let resolvedRole = tokenResult.claims.role || null;
+  const tokenResult = await firebaseUser.getIdTokenResult();
+  let resolvedRole = tokenResult.claims.role || null;
 
-            // Fallback: check Firestore if custom claim is not yet attached
-            if (!resolvedRole) {
-              const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
-              if (studentDoc) {
-                resolvedRole = studentDoc.role || 'student';
-              }
-            }
+  // Fallback: check Firestore if custom claim is not yet attached
+  if (!resolvedRole) {
+    const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
+    if (studentDoc) {
+      resolvedRole = studentDoc.role || 'student';
+    }
+  }
 
-            setUserRole(resolvedRole);
-            localStorage.setItem('token', tokenResult.token);
-          } catch (error) {
-            console.error('Could not read Firebase ID token claims:', error);
-            setUserRole(null);
-            localStorage.removeItem('token');
-          }
-        } else {
-          setUser(null);
-          setUserRole(null);
-          localStorage.removeItem('token');
-        }
+  const rememberMe = localStorage.getItem('authPersistence') === 'local';
+
+  setUserRole(resolvedRole);
+  setAuthTokenStorage(tokenResult.token, rememberMe);
+} catch (error) {
+  console.error('Could not read Firebase ID token claims:', error);
+  setUserRole(null);
+  clearAuthTokenStorage();
+}
         setLoading(false);
       });
 
@@ -56,17 +54,17 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, rememberMe = false) => {
     setLoading(true);
     try {
-      const { user: firebaseUser, role, token } = await loginUser(email, password);
+      const { user: firebaseUser, role, token } = await loginUser(email, password, rememberMe);
       setUser({
         uid: firebaseUser.uid,
         email: firebaseUser.email,
         displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
       });
       setUserRole(role);
-      localStorage.setItem('token', token);
+      setAuthTokenStorage(token, rememberMe);
       return role;
     } finally {
       setLoading(false);
@@ -77,6 +75,7 @@ export function AuthProvider({ children }) {
     await logoutUser();
     setUser(null);
     setUserRole(null);
+    clearAuthTokenStorage();
   };
 
   const refreshUserClaims = async () => {
@@ -86,13 +85,14 @@ export function AuthProvider({ children }) {
     }
 
     const tokenResult = await firebaseUser.getIdTokenResult(true);
+    const rememberMe = localStorage.getItem('authPersistence') === 'local';
     setUser({
       uid: firebaseUser.uid,
       email: firebaseUser.email,
       displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
     });
     setUserRole(tokenResult.claims.role || null);
-    localStorage.setItem('token', tokenResult.token);
+    setAuthTokenStorage(tokenResult.token, rememberMe);
     return tokenResult.claims.role || null;
   };
 
