@@ -14,6 +14,7 @@ import { getStudentFirestoreDoc } from '../services/studentService';
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [userRole, setUserRole] = useState(null);
+  const [studentProfile, setStudentProfile] = useState(null);
   const [loading, setLoading] = useState(Boolean(auth));
 
   useEffect(() => {
@@ -29,16 +30,16 @@ export function AuthProvider({ children }) {
             const tokenResult = await firebaseUser.getIdTokenResult();
             let resolvedRole = tokenResult.claims.role || null;
 
-            // Fallback: check Firestore collections if custom claim is not yet attached
-            if (!resolvedRole) {
-              const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
-              if (studentDoc) {
+            const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
+            if (studentDoc) {
+              setStudentProfile(studentDoc);
+              if (!resolvedRole) {
                 resolvedRole = studentDoc.role || 'student';
-              } else if (db) {
-                const orgSnap = await getDoc(doc(db, 'organizations', firebaseUser.uid)).catch(() => null);
-                if (orgSnap?.exists()) {
-                  resolvedRole = orgSnap.data()?.role || 'organization';
-                }
+              }
+            } else if (!resolvedRole && db) {
+              const orgSnap = await getDoc(doc(db, 'organizations', firebaseUser.uid)).catch(() => null);
+              if (orgSnap?.exists()) {
+                resolvedRole = orgSnap.data()?.role || 'organization';
               }
             }
 
@@ -54,6 +55,7 @@ export function AuthProvider({ children }) {
         } else {
           setUser(null);
           setUserRole(null);
+          setStudentProfile(null);
           clearAuthTokenStorage();
         }
         setLoading(false);
@@ -62,6 +64,13 @@ export function AuthProvider({ children }) {
       return () => unsubscribe();
     }
   }, []);
+
+  const updateStudentProfileState = (updatedFields) => {
+    setStudentProfile((prev) => ({ ...(prev || {}), ...updatedFields }));
+    if (updatedFields?.fullName) {
+      setUser((prev) => (prev ? { ...prev, displayName: updatedFields.fullName } : prev));
+    }
+  };
 
   const login = async (email, password, rememberMe = false) => {
     setLoading(true);
@@ -84,6 +93,7 @@ export function AuthProvider({ children }) {
     await logoutUser();
     setUser(null);
     setUserRole(null);
+    setStudentProfile(null);
     clearAuthTokenStorage();
   };
 
@@ -109,6 +119,8 @@ export function AuthProvider({ children }) {
     user,
     currentUser: user,
     userRole,
+    studentProfile,
+    updateStudentProfileState,
     loading,
     login,
     logout,

@@ -302,3 +302,30 @@ export function validateRegistrationPassword(value) {
 
   return "";
 }
+
+// --- Student Profile Edit Validation ---
+
+export function validatePhone(value) {
+  const text = (value || "").trim();
+  if (!text) return "";
+  return /^\+?[0-9\s\-()]{7,20}$/.test(text)
+    ? ""
+    : "Enter a valid phone number (7–20 digits, e.g., +92 300 1234567).";
+}
+
+export function validateStudentProfile(values) {
+  const baseErrors = validateStudentOnboarding(values);
+
+  const headline = (values.headline || "").trim();
+  const alternateEmail = (values.alternateEmail || "").trim();
+
+  return {
+    ...baseErrors,
+    headline:
+      headline.length > 120
+        ? "Headline / Title must be 120 characters or fewer."
+        : "",
+    alternateEmail: alternateEmail ? validateEmail(alternateEmail) : "",
+    phone: validatePhone(values.phone || ""),
+  };
+}

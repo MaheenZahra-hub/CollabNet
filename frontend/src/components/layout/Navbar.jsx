@@ -18,7 +18,7 @@ export default function Navbar() {
   const [profileName, setProfileName] = useState('');
   const dropdownRef = useRef(null);
 
-  const { user, userRole, loading, logout } = useAuth();
+  const { user, userRole, studentProfile, loading, logout } = useAuth();
   const { showNotification } = useNotification();
   const navigate = useNavigate();
   const location = useLocation();
@@ -80,6 +80,11 @@ export default function Navbar() {
         return;
       }
 
+      if (studentProfile?.fullName || studentProfile?.name) {
+        setProfileName(studentProfile.fullName || studentProfile.name);
+        return;
+      }
+
       if (user.displayName) {
         setProfileName(user.displayName);
       }
@@ -100,7 +105,7 @@ export default function Navbar() {
     return () => {
       active = false;
     };
-  }, [user?.uid, user?.displayName, userRole]);
+  }, [user?.uid, user?.displayName, userRole, studentProfile]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -128,7 +133,12 @@ export default function Navbar() {
       admin: 'Admin',
     }[userRole] || 'Member';
 
-  const resolvedName = profileName || user?.displayName || roleLabel;
+  const resolvedName =
+    studentProfile?.fullName ||
+    studentProfile?.name ||
+    profileName ||
+    user?.displayName ||
+    roleLabel;
 
   const anchorItems = [
     { id: 'home', label: 'Home', ariaCurrent: 'page' },
@@ -180,7 +190,7 @@ export default function Navbar() {
                 My Profile
               </NavLink>
               <NavLink
-                to="/student-onboarding"
+                to="/profile/edit"
                 className={({ isActive }) => `btn btn-outline ${isActive ? 'active' : ''}`}
                 onClick={closeAllMenus}
               >
@@ -290,7 +300,7 @@ export default function Navbar() {
               </NavLink>
 
               <NavLink
-                to="/student-onboarding"
+                to="/profile/edit"
                 role="menuitem"
                 className={({ isActive }) => `nav-dropdown-item ${isActive ? 'is-active' : ''}`}
                 onClick={closeAllMenus}
