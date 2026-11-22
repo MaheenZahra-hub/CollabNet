@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { getMyOrganizationApplication } from '../../../services/orgService';
@@ -7,7 +7,13 @@ import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../u
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
+
+  const from = location.state?.from?.pathname
+    ? `${location.state.from.pathname}${location.state.from.search || ''}${location.state.from.hash || ''}`
+    : null;
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -75,11 +81,16 @@ export default function Login() {
       const role = await login(normalizeEmail(formData.email), formData.password, rememberMe);
 
       if (role === 'admin') {
-        navigate('/admin-dashboard', { replace: true });
+        navigate(from || '/admin-dashboard', { replace: true });
       } else if (role === 'organization') {
-        navigate('/org-dashboard', { replace: true });
+        const isOrgTarget = from && (from.startsWith('/org') || from === '/register-org');
+        navigate(isOrgTarget ? from : '/org-dashboard', { replace: true });
       } else if (role === 'student') {
-        navigate('/student-dashboard', { replace: true });
+        const isStudentTarget =
+          from &&
+          !from.startsWith('/org') &&
+          !from.startsWith('/admin');
+        navigate(isStudentTarget ? from : '/student-dashboard', { replace: true });
       } else {
         try {
           const application = await getMyOrganizationApplication();

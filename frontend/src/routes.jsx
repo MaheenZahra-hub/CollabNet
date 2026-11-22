@@ -58,6 +58,8 @@ export default function AppRoutes() {
             {/* Dashboard routes */}
             <Route path="/student-dashboard" element={<StudentDashboard />} />
             <Route path="/student/dashboard" element={<StudentDashboard />} />
+            <Route path="/dashboard" element={<Navigate to="/student/dashboard" replace />} />
+            <Route path="/dashboard/projects" element={<Navigate to="/student/projects" replace />} />
 
             {/* Student Sub-Pages */}
             <Route path="/student/projects" element={<MyProjects />} />
