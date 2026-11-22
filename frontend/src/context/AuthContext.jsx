@@ -3,6 +3,8 @@ import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from '../config/firebase';
 import { AuthContext } from './authContext';
 import { loginUser, logoutUser, setAuthTokenStorage, clearAuthTokenStorage } from '../services/authService';
+import { loginUser, logoutUser } from '../services/authService';
+import { getStudentFirestoreDoc } from '../services/studentService';
 
 /**
  * Authentication Context
@@ -25,20 +27,26 @@ export function AuthProvider({ children }) {
             displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
           });
           try {
-            const tokenResult = await firebaseUser.getIdTokenResult();
-            const rememberMe = localStorage.getItem('authPersistence') === 'local';
-            setUserRole(tokenResult.claims.role || null);
-            setAuthTokenStorage(tokenResult.token, rememberMe);
-          } catch (error) {
-            console.error('Could not read Firebase ID token claims:', error);
-            setUserRole(null);
-            clearAuthTokenStorage();
-          }
-        } else {
-          setUser(null);
-          setUserRole(null);
-          clearAuthTokenStorage();
-        }
+  const tokenResult = await firebaseUser.getIdTokenResult();
+  let resolvedRole = tokenResult.claims.role || null;
+
+  // Fallback: check Firestore if custom claim is not yet attached
+  if (!resolvedRole) {
+    const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
+    if (studentDoc) {
+      resolvedRole = studentDoc.role || 'student';
+    }
+  }
+
+  const rememberMe = localStorage.getItem('authPersistence') === 'local';
+
+  setUserRole(resolvedRole);
+  setAuthTokenStorage(tokenResult.token, rememberMe);
+} catch (error) {
+  console.error('Could not read Firebase ID token claims:', error);
+  setUserRole(null);
+  clearAuthTokenStorage();
+}
         setLoading(false);
       });
 

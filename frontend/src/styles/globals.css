@@ -183,6 +183,132 @@ button {
   cursor: pointer;
 }
 
+/* Student Profile Utility Dropdown */
+.nav-profile-dropdown {
+  position: relative;
+}
+
+.nav-profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 11px 5px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--off-white);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.nav-profile-trigger:hover {
+  border-color: var(--blue-border);
+  background: var(--blue-light);
+}
+
+.nav-profile-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--blue-light);
+  border: 1px solid var(--blue-border);
+  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nav-dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 224px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--white);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.1);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-dropdown-header {
+  padding: 8px 10px 9px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.nav-dropdown-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--black);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-dropdown-email {
+  font-size: 11px;
+  color: var(--gray);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dark-gray);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-dropdown-item:hover,
+.nav-dropdown-item.is-active {
+  background: var(--blue-light);
+  color: var(--blue);
+}
+
+.nav-dropdown-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.nav-dropdown-signout:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.nav-mobile-user-card {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 4px;
+}
+
+.nav-signout-danger {
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.nav-signout-danger:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
 /* ==========================================================================
    REUSABLE BUTTON SYSTEM
    Provides primary, outline, secondary variants and sizing modifiers.
@@ -1857,5 +1983,334 @@ button {
   }
   .onboarding-submit-btn {
     width: 100%;
+  }
+}
+
+/* ==========================================================================
+   STUDENT DASHBOARD WORKSPACE SYSTEM (.sd-*)
+   Aligned with CollabNet palette (--blue, --blue-dark, --blue-light, --border)
+   ========================================================================== */
+.sd-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--off-white);
+  color: var(--black);
+}
+
+.sd-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+}
+
+/* Base Card Surface */
+.sd-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.sd-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -6px rgba(37, 99, 235, 0.1), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+  border-color: var(--blue-border);
+}
+
+.sd-focusable:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* Asymmetric 12-Column Grid (8 Cols Left / 4 Cols Right) */
+.sd-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.sd-col-left,
+.sd-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* Hero Banner (Clean Geometric Accent, Site Blue Gradient) */
+.sd-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 28px 32px;
+  background: linear-gradient(135deg, var(--blue-dark) 0%, var(--blue) 100%);
+  color: var(--white);
+  box-shadow: 0 12px 28px -10px rgba(37, 99, 235, 0.35);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+}
+
+.sd-hero::before {
+  content: "";
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  right: -60px;
+  top: -90px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1), transparent 70%);
+  pointer-events: none;
+}
+
+.sd-hero-body {
+  position: relative;
+  z-index: 2;
+}
+
+.sd-hero-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--blue-light);
+  margin-bottom: 12px;
+}
+
+.sd-hero-title {
+  margin: 0;
+  font-size: clamp(22px, 2.8vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--white);
+}
+
+.sd-hero-sub {
+  margin: 8px 0 0 0;
+  max-width: 580px;
+  font-size: 13.5px;
+  color: var(--blue-border);
+  line-height: 1.6;
+}
+
+.sd-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.sd-hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--white);
+}
+
+.sd-hero-actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 175px;
+}
+
+.sd-hero-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--blue-dark);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sd-hero-cta-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
+}
+
+.sd-hero-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: var(--white);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 0.2s ease;
+}
+
+.sd-hero-cta-secondary:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Equal-Height 3-Column Stat Strip */
+.sd-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sd-stat-card {
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.sd-stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--blue-border);
+  box-shadow: 0 10px 20px -6px rgba(37, 99, 235, 0.09);
+}
+
+.sd-stat-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--blue-light);
+  border: 1px solid var(--blue-border);
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sd-stat-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray);
+  line-height: 1.3;
+}
+
+.sd-stat-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--black);
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.sd-stat-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--blue);
+  margin-top: 2px;
+}
+
+/* Equal-Height 3-Column AI Feature Cards */
+.sd-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* Status Badges */
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.sd-badge-blue {
+  background: var(--blue-light);
+  color: var(--blue-dark);
+  border: 1px solid var(--blue-border);
+}
+
+.sd-badge-slate {
+  background: var(--off-white);
+  color: var(--dark-gray);
+  border: 1px solid var(--border);
+}
+
+/* Skeleton Shimmer Loader */
+@keyframes sd-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.sd-skeleton {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 800px 100%;
+  animation: sd-shimmer 1.5s infinite linear;
+  border-radius: 16px;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1080px) {
+  .sd-grid {
+    grid-template-columns: 1fr;
+  }
+  .sd-hero {
+    grid-template-columns: 1fr;
+  }
+  .sd-hero-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .sd-main {
+    padding: 20px 16px 48px;
+  }
+  .sd-hero {
+    padding: 24px 20px;
+  }
+  .sd-stats-row,
+  .sd-ai-grid {
+    grid-template-columns: 1fr;
   }
 }

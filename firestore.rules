@@ -10,6 +10,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isStudent() {
+      return isSignedIn() && request.auth.token.role == 'student';
+    }
+
+    function isValidUniversityEmail() {
+      return request.auth.token.email is string
+        && request.auth.token.email.matches('.*\\.(edu|edu\\.pk|ac\\.uk)$');
+    }
+
     function isValidOptionalHttpsUrl(val) {
       return val is string && (val == '' || val.matches('^https://.*'));
     }
@@ -19,6 +28,8 @@ service cloud.firestore {
       allow read: if isSignedIn();
 
       allow create, update: if isOwner(userId)
+        && isStudent()
+        && isValidUniversityEmail()
         && request.resource.data.fullName is string
         && request.resource.data.fullName.size() >= 2
         && request.resource.data.fullName.size() <= 100

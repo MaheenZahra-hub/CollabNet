@@ -7,6 +7,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
+import StudentLayout from './components/layout/StudentLayout';
 
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
@@ -24,6 +25,9 @@ import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 import StudentOnboarding from './features/student/pages/StudentOnboarding';
+import MyProjects from './features/student/pages/MyProjects';
+import MyTeams from './features/student/pages/MyTeams';
+import OpportunityFeed from './features/student/pages/OpportunityFeed';
 
 export default function AppRoutes() {
   return (
@@ -38,31 +42,40 @@ export default function AppRoutes() {
 
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
-        {/* Student Workspace */}
+        {/* Student Workspace with Persistent Side Menu */}
         <Route element={<RoleBasedRoute allowedRoles={['student']} />}>
-        
-          {/* Student Onboarding */}
-          <Route path="/student-onboarding" element={<StudentOnboarding />} />
-          <Route path="/student/onboarding" element={<StudentOnboarding />} />
+          <Route element={<StudentLayout />}>
+            {/* Embedded Platform Overview (keeps Sidebar mounted on navbar anchor clicks) */}
+            <Route path="/student/explore" element={<LandingPage />} />
 
-          {/* Dashboard routes */}
-          <Route path="/student-dashboard" element={<StudentDashboard />} />
-          <Route path="/student/dashboard" element={<StudentDashboard />} />
+            {/* Student Onboarding */}
+            <Route path="/student-onboarding" element={<StudentOnboarding />} />
+            <Route path="/student/onboarding" element={<StudentOnboarding />} />
 
-          {/* Profile & Portfolio routes */}
-          <Route path="/student/profile" element={<StudentPortfolio />} />
-          <Route path="/student/portfolio" element={<StudentPortfolio />} />
+            {/* Dashboard routes */}
+            <Route path="/student-dashboard" element={<StudentDashboard />} />
+            <Route path="/student/dashboard" element={<StudentDashboard />} />
 
-          {/* Teammate Discovery */}
-          <Route path="/student/discovery" element={<TeammateDiscovery />} />
+            {/* Student Sub-Pages */}
+            <Route path="/student/projects" element={<MyProjects />} />
+            <Route path="/student/teams" element={<MyTeams />} />
+            <Route path="/student/opportunities" element={<OpportunityFeed />} />
 
-          {/* AI Career Roadmap (both short and descriptive paths) */}
-          <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
-          <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+            {/* Profile & Portfolio routes */}
+            <Route path="/student/profile" element={<StudentPortfolio />} />
+            <Route path="/student/portfolio" element={<StudentPortfolio />} />
 
-          {/* AI Portfolio Builder (both short and descriptive paths) */}
-          <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
-          <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
+            {/* Teammate Discovery */}
+            <Route path="/student/discovery" element={<TeammateDiscovery />} />
+
+            {/* AI Career Roadmap (both short and descriptive paths) */}
+            <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
+            <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+
+            {/* AI Portfolio Builder (both short and descriptive paths) */}
+            <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
+            <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
+          </Route>
         </Route>
 
         {/* Organization Workspace */}

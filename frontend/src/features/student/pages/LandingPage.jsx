@@ -2,12 +2,25 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
+import { useAuth } from '../../../context/authContext';
 
 /**
  * Landing Page Component
- * Serves as the public home view displaying value proposition, key platform capabilities, and AI feature overviews.
+ * Serves as the public home view and embedded platform overview inside StudentLayout
+ * so signed-in students can browse platform sections without losing their sidebar.
  */
 export default function LandingPage() {
+  const { user, userRole } = useAuth();
+
+  const primaryCtaTo =
+    user && userRole === 'student'
+      ? '/student-dashboard'
+      : user && userRole === 'organization'
+      ? '/org-dashboard'
+      : '/register-student';
+  const primaryCtaLabel = user ? 'Go to Dashboard' : 'Join CollabNet';
+  const bottomCtaLabel = user ? 'Back to Your Workspace' : 'Get Started with CollabNet';
+
   return (
     <>
       <Navbar />
@@ -26,8 +39,8 @@ export default function LandingPage() {
                 people, projects, opportunities, and communities — all in one place.
               </p>
               <div className="hero-buttons">
-                <Link to="/register-student" className="btn btn-primary btn-large">
-                  Join CollabNet
+                <Link to={primaryCtaTo} className="btn btn-primary btn-large">
+                  {primaryCtaLabel}
                 </Link>
                 <a href="#about" className="btn btn-secondary btn-large">
                   Learn More
@@ -268,8 +281,8 @@ export default function LandingPage() {
           <div className="cta-container">
             <h2>Your next great project <span>starts with a team.</span></h2>
             <p>Connect with students, discover opportunities, and turn ideas into something real.</p>
-            <Link to="/register-student" className="btn btn-primary btn-large">
-              Get Started with CollabNet
+            <Link to={primaryCtaTo} className="btn btn-primary btn-large">
+              {bottomCtaLabel}
             </Link>
           </div>
         </section>

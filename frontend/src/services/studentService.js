@@ -3,7 +3,15 @@
  * @description Client-side service methods for querying and updating student entities.
  */
 
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  getDocs,
+  deleteDoc,
+  collection,
+  serverTimestamp,
+} from 'firebase/firestore';
 import { db } from '../config/firebase.js';
 import api from './api.js';
 import { normalizeText, normalizeUrl } from '../utils/formValidation.js';
@@ -79,4 +87,37 @@ export const saveStudentOnboarding = async (uid, formData) => {
   const studentRef = doc(db, 'students', uid);
   await setDoc(studentRef, payload, { merge: true });
   return payload;
+};
+
+/**
+ * Fetches custom portfolio showcase items from students/{uid}/portfolioItems.
+ */
+export const getStudentPortfolioItems = async (uid) => {
+  if (!uid) return [];
+  const snap = await getDocs(collection(db, 'students', uid, 'portfolioItems'));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+
+/**
+ * Saves a portfolio showcase item under students/{uid}/portfolioItems/{itemId}.
+ */
+export const addStudentPortfolioItem = async (uid, item) => {
+  if (!uid) throw new Error('Authenticated user ID is required.');
+  const itemId = item.id || `item_${Date.now()}`;
+  const ref = doc(db, 'students', uid, 'portfolioItems', itemId);
+  const payload = {
+    ...item,
+    id: itemId,
+    createdAt: serverTimestamp(),
+  };
+  await setDoc(ref, payload);
+  return { ...item, id: itemId };
+};
+
+/**
+ * Deletes a portfolio showcase item from students/{uid}/portfolioItems/{itemId}.
+ */
+export const deleteStudentPortfolioItem = async (uid, itemId) => {
+  if (!uid || !itemId) return;
+  await deleteDoc(doc(db, 'students', uid, 'portfolioItems', itemId));
 };
