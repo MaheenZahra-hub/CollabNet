@@ -43,6 +43,7 @@ export default function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
 
+      
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
         {/* Student Workspace with Persistent Side Menu */}
