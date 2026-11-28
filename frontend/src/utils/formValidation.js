@@ -185,6 +185,29 @@ export function validateSkillsList(skills) {
   return "";
 }
 
+export function calculateStudentProfileCompletion(profile) {
+  if (!profile) return 0;
+
+  const checks = [
+    Boolean((profile.fullName || profile.name || "").trim()),
+    Boolean((profile.university || "").trim()),
+    Boolean((profile.degree || "").trim()),
+    Boolean((profile.semester || "").trim()),
+    Boolean(profile.graduationYear),
+    Array.isArray(profile.skills) && profile.skills.length >= 3,
+    Array.isArray(profile.interests) && profile.interests.length > 0,
+    Boolean((profile.bio || "").trim()),
+    Boolean((profile.careerGoals || "").trim()),
+    Boolean(
+      (profile.experience || "").trim() ||
+        (profile.projectsSummary || "").trim(),
+    ),
+  ];
+
+  const completed = checks.filter(Boolean).length;
+  return Math.round((completed / checks.length) * 100);
+}
+
 export function validateStudentOnboarding(values) {
   const errors = {
     fullName: validatePersonName(values.fullName || ""),
@@ -213,6 +236,27 @@ export function validateStudentOnboarding(values) {
       "Experience summary",
       1500,
     ),
+    careerGoals: validateOptionalText(
+      values.careerGoals || "",
+      "Career goals",
+      600,
+    ),
+    projectsSummary: validateOptionalText(
+      values.projectsSummary || "",
+      "Projects summary",
+      1200,
+    ),
+    certifications: validateOptionalText(
+      values.certifications || "",
+      "Certifications and achievements",
+      1000,
+    ),
+    availability: validateOptionalText(
+      values.availability || "",
+      "Availability preference",
+      120,
+    ),
+    photoUrl: "",
     bio: "",
     githubUrl: "",
     linkedinUrl: "",
@@ -222,6 +266,13 @@ export function validateStudentOnboarding(values) {
   const rawBio = (values.bio || "").trim();
   if (rawBio.length > 250) {
     errors.bio = "Short bio must be 250 characters or fewer.";
+  }
+
+  if (values.photoUrl?.trim()) {
+    errors.photoUrl = validateHttpUrl(
+      normalizeUrl(values.photoUrl),
+      "Profile picture URL",
+    );
   }
 
   if (values.githubUrl?.trim()) {
