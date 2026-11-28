@@ -23,6 +23,16 @@ service cloud.firestore {
       return val is string && (val == '' || val.matches('^https://.*'));
     }
 
+    function isValidPrivacyMap(privacy) {
+      return privacy is map
+        && (!('profileVisibility' in privacy) || privacy.profileVisibility in ['public', 'edu_only', 'private'])
+        && (!('discoverable' in privacy) || privacy.discoverable is bool)
+        && (!('showAcademicDetails' in privacy) || privacy.showAcademicDetails is bool)
+        && (!('showCareerDetails' in privacy) || privacy.showCareerDetails is bool)
+        && (!('showSocialLinks' in privacy) || privacy.showSocialLinks is bool)
+        && (!('showContactInfo' in privacy) || privacy.showContactInfo is bool);
+    }
+
     // Hardened Student Profile & Onboarding Rules
     match /students/{userId} {
       allow read: if isSignedIn();
@@ -49,8 +59,16 @@ service cloud.firestore {
           isValidOptionalHttpsUrl(request.resource.data.links.github) &&
           isValidOptionalHttpsUrl(request.resource.data.links.linkedin) &&
           isValidOptionalHttpsUrl(request.resource.data.links.portfolio)
-        ));
+        ))
+        && (!('privacy' in request.resource.data) || isValidPrivacyMap(request.resource.data.privacy));
 
+      allow delete: if false;
+    }
+
+    // Owner-only privacy & notification settings
+    match /user_settings/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidPrivacyMap(request.resource.data);
       allow delete: if false;
     }
 

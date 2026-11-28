@@ -20,8 +20,17 @@ import {
   normalizeUrl,
 } from '../utils/formValidation.js';
 
+export const DEFAULT_STUDENT_PRIVACY = {
+  profileVisibility: 'edu_only',
+  discoverable: true,
+  showAcademicDetails: true,
+  showCareerDetails: true,
+  showSocialLinks: true,
+  showContactInfo: false,
+};
+
 /**
- * Fetches the student document for the given Firebase UID via backend API.
+ * Fetches the authenticated owner's student document via backend API.
  * @param {string} uid - Firebase Auth user UID.
  * @returns {Promise<{success: boolean, data: object}>}
  */
@@ -31,7 +40,45 @@ export const getStudentProfile = async (uid) => {
 };
 
 /**
- * Reads the student document directly from Firestore (used for onboarding hydration & routing checks).
+ * Fetches another student's privacy-sanitized public profile via backend API.
+ * @param {string} uid - Target student's Firebase UID.
+ * @returns {Promise<{success: boolean, data: object}>}
+ */
+export const getPublicStudentProfile = async (uid) => {
+  const response = await api.get(`/students/${uid}/public`);
+  return response.data;
+};
+
+/**
+ * Fetches privacy-filtered, discoverable student profiles for Teammate Discovery.
+ * @returns {Promise<Array<object>>}
+ */
+export const getDiscoverableStudents = async () => {
+  const response = await api.get('/students/discover');
+  return Array.isArray(response.data?.data) ? response.data.data : [];
+};
+
+/**
+ * Fetches the authenticated student's privacy and notification preferences.
+ * @param {string} uid
+ */
+export const getStudentPrivacySettings = async (uid) => {
+  const response = await api.get(`/students/${uid}/privacy`);
+  return response.data;
+};
+
+/**
+ * Saves the authenticated student's privacy and notification preferences via backend API.
+ * @param {string} uid
+ * @param {object} preferences
+ */
+export const updateStudentPrivacySettings = async (uid, preferences) => {
+  const response = await api.patch(`/students/${uid}/privacy`, preferences);
+  return response.data;
+};
+
+/**
+ * Reads the owner's student document directly from Firestore (used for onboarding hydration & routing checks).
  * @param {string} uid
  * @returns {Promise<object|null>}
  */
@@ -74,7 +121,7 @@ export const saveStudentOnboarding = async (uid, formData, { isComplete = true }
     uid,
     role: 'student',
     fullName: cleanFullName,
-    name: cleanFullName, // Preserves backward compatibility with RegisterStudent schema
+    name: cleanFullName,
     photoUrl: normalizeUrl(formData.photoUrl),
     university: cleanUniversity,
     degree: cleanDegree,
@@ -95,6 +142,7 @@ export const saveStudentOnboarding = async (uid, formData, { isComplete = true }
       linkedin: normalizeUrl(formData.linkedinUrl),
       portfolio: normalizeUrl(formData.portfolioUrl),
     },
+    ...(formData.privacy ? { privacy: formData.privacy } : {}),
     profileCompleted: Boolean(isComplete),
     updatedAt: serverTimestamp(),
   };
@@ -111,7 +159,7 @@ export const saveStudentOnboarding = async (uid, formData, { isComplete = true }
 
 /**
  * Updates students/{user_uid} in Firestore with complete Student Profile fields.
- * Uses { merge: true } so existing account fields and portfolio items remain untouched.
+ * Uses { merge: true } so existing account fields, privacy settings, and portfolio items remain untouched.
  * @param {string} uid - Authenticated Firebase user UID.
  * @param {object} formData - Validated StudentProfile form fields.
  */
