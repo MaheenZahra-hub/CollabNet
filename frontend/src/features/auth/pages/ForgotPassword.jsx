@@ -26,17 +26,28 @@ export default function ForgotPassword() {
       setIsSubmitted(true);
       setError('');
     } catch (err) {
-  if (err?.code === 'auth/user-not-found' ||
-      err?.code === 'auth/email-not-found') {
-    // Do not reveal whether an account exists.
-    setIsSubmitted(true);
-    setError('');
-  } else {
-    setError('We could not send the reset email right now. Please try again.');
-  }
-} finally {
+      if (
+        err?.code === 'auth/user-not-found' ||
+        err?.code === 'auth/email-not-found'
+      ) {
+        // Do not reveal whether an account exists.
+        setIsSubmitted(true);
+        setError('');
+      } else if (err?.code === 'auth/invalid-email') {
+        setError('Please enter a valid email address.');
+      } else if (err?.code === 'auth/too-many-requests') {
+        setError('Too many reset attempts. Please wait a few minutes before trying again.');
+      } else {
+        setError('We could not send the reset email right now. Please try again.');
+      }
+    } finally {
       setLoading(false);
     }
+  };
+
+  const handleResetView = () => {
+    setIsSubmitted(false);
+    setError('');
   };
 
   return (
@@ -72,9 +83,24 @@ export default function ForgotPassword() {
 
           {isSubmitted ? (
             <div className="form-success" style={{ padding: '16px', borderRadius: '12px', background: '#ecfdf5', color: '#065f46', lineHeight: 1.6 }}>
-              If an account matches this email, we have sent a password reset link. Please check your inbox and follow the instructions.
-              <div style={{ marginTop: '16px' }}>
+              If an account matches <strong>{normalizeEmail(email)}</strong>, we have sent a password reset link. Please check your inbox and follow the instructions.
+              <div style={{ marginTop: '16px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                 <Link to="/login">Return to sign in</Link>
+                <button
+                  type="button"
+                  onClick={handleResetView}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#047857',
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  Try another email
+                </button>
               </div>
             </div>
           ) : (
@@ -86,7 +112,10 @@ export default function ForgotPassword() {
                   name="email"
                   type="email"
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    if (error) setError('');
+                  }}
                   className={error ? 'field-invalid' : ''}
                   aria-invalid={Boolean(error)}
                   placeholder="name@university.edu"
