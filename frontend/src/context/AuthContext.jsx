@@ -49,7 +49,10 @@ export function AuthProvider({ children }) {
             setAuthTokenStorage(tokenResult.token, rememberMe);
           } catch (error) {
             console.error('Could not read Firebase ID token claims:', error);
+            await logoutUser().catch(() => {});
+            setUser(null);
             setUserRole(null);
+            setStudentProfile(null);
             clearAuthTokenStorage();
           }
         } else {
