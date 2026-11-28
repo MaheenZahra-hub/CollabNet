@@ -86,6 +86,18 @@ const STUDENT_NAV_ITEMS = [
     ),
   },
   {
+    label: 'Portfolio',
+    to: '/student/portfolio',
+    matchPaths: ['/student/portfolio'],
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="14" rx="2" />
+        <line x1="8" y1="20" x2="16" y2="20" />
+        <line x1="12" y1="18" x2="12" y2="20" />
+      </svg>
+    ),
+  },
+  {
     label: 'Portfolio Builder',
     to: '/ai-hub/portfolio-builder',
     matchPaths: ['/ai-hub/portfolio-builder', '/ai-hub/portfolio'],

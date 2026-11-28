@@ -1,9 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
 import { getStudentProfile, getStudentFirestoreDoc } from '../../../services/studentService';
+import { getStudentProjects, getTeamInvites } from '../../../services/teamService';
+import {
+  fetchSavedOpportunityRecords,
+  fetchStudentRoadmaps,
+  fetchStudentRoadmapProgress,
+  fetchStudentTeamMembershipRecords,
+} from '../../../models/studentEcosystemService';
 import { calculateStudentProfileCompletion } from '../../../utils/formValidation';
 
 function DashboardSkeleton() {
@@ -39,8 +46,16 @@ export default function StudentDashboard() {
   const activeUser = user || currentUser;
 
   const [profile, setProfile] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [teamMemberships, setTeamMemberships] = useState([]);
+  const [incomingInvites, setIncomingInvites] = useState([]);
+  const [savedOpportunities, setSavedOpportunities] = useState([]);
+  const [roadmaps, setRoadmaps] = useState([]);
+  const [roadmapProgressList, setRoadmapProgressList] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [sectionWarnings, setSectionWarnings] = useState([]);
   const [activeTab, setActiveTab] = useState('projects'); // 'projects' | 'requests' | 'saved'
 
   useEffect(() => {
@@ -52,31 +67,104 @@ export default function StudentDashboard() {
         return;
       }
 
+      const uid = activeUser.uid;
+
       try {
         setLoading(true);
         setError(null);
-        const [apiResult, firestoreDoc] = await Promise.allSettled([
-          getStudentProfile(activeUser.uid),
-          getStudentFirestoreDoc(activeUser.uid),
+        setSectionWarnings([]);
+
+        const [
+          apiProfileRes,
+          firestoreProfileRes,
+          projectsRes,
+          membershipsRes,
+          invitesRes,
+          savedOppsRes,
+          roadmapsRes,
+          progressRes,
+        ] = await Promise.allSettled([
+          getStudentProfile(uid),
+          getStudentFirestoreDoc(uid),
+          getStudentProjects(uid),
+          fetchStudentTeamMembershipRecords(uid),
+          getTeamInvites(uid),
+          fetchSavedOpportunityRecords(uid),
+          fetchStudentRoadmaps(uid),
+          fetchStudentRoadmapProgress(uid),
         ]);
+
+        if (!isSubscribed) return;
+
         const mergedProfile = {
-          ...(apiResult.status === 'fulfilled' && apiResult.value?.success ? apiResult.value.data : {}),
-          ...(firestoreDoc.status === 'fulfilled' && firestoreDoc.value ? firestoreDoc.value : {}),
+          ...(apiProfileRes.status === 'fulfilled' && apiProfileRes.value?.success
+            ? apiProfileRes.value.data
+            : {}),
+          ...(firestoreProfileRes.status === 'fulfilled' && firestoreProfileRes.value
+            ? firestoreProfileRes.value
+            : {}),
         };
 
         const skippedOnboarding = sessionStorage.getItem('skipOnboardingRedirect') === 'true';
-        if (isSubscribed && !mergedProfile?.profileCompleted && !skippedOnboarding) {
+        if (!mergedProfile?.profileCompleted && !skippedOnboarding) {
           navigate('/student/onboarding', { replace: true });
           return;
         }
 
-        if (isSubscribed && Object.keys(mergedProfile).length > 0) {
+        if (Object.keys(mergedProfile).length > 0) {
           setProfile(mergedProfile);
+        } else if (apiProfileRes.status === 'rejected' && firestoreProfileRes.status === 'rejected') {
+          setError('Could not retrieve profile data. Please refresh.');
         }
+
+        const warnings = [];
+
+        if (projectsRes.status === 'fulfilled' && Array.isArray(projectsRes.value)) {
+          setProjects(projectsRes.value.filter((p) => !p.ownerId || p.ownerId === uid || (Array.isArray(p.members) && p.members.includes(uid))));
+        } else {
+          setProjects([]);
+          warnings.push('projects');
+        }
+
+        if (membershipsRes.status === 'fulfilled' && Array.isArray(membershipsRes.value)) {
+          setTeamMemberships(membershipsRes.value.filter((m) => !m.studentUid || m.studentUid === uid));
+        } else {
+          setTeamMemberships([]);
+        }
+
+        if (invitesRes.status === 'fulfilled' && invitesRes.value) {
+          const incoming = Array.isArray(invitesRes.value.incoming) ? invitesRes.value.incoming : [];
+          setIncomingInvites(incoming.filter((inv) => !inv.toUid || inv.toUid === uid));
+        } else {
+          setIncomingInvites([]);
+          warnings.push('team invitations');
+        }
+
+        if (savedOppsRes.status === 'fulfilled' && Array.isArray(savedOppsRes.value)) {
+          setSavedOpportunities(savedOppsRes.value.filter((s) => !s.studentUid || s.studentUid === uid));
+        } else {
+          setSavedOpportunities([]);
+          warnings.push('saved opportunities');
+        }
+
+        if (roadmapsRes.status === 'fulfilled' && Array.isArray(roadmapsRes.value)) {
+          setRoadmaps(roadmapsRes.value.filter((r) => !r.ownerStudentUid || r.ownerStudentUid === uid));
+        } else {
+          setRoadmaps([]);
+          warnings.push('career roadmap');
+        }
+
+        if (progressRes.status === 'fulfilled' && Array.isArray(progressRes.value)) {
+          setRoadmapProgressList(progressRes.value.filter((pr) => !pr.studentUid || pr.studentUid === uid));
+        } else {
+          setRoadmapProgressList([]);
+        }
+
+        setSectionWarnings(warnings);
       } catch (err) {
         if (isSubscribed) {
-          console.error('Failed to load student profile:', err);
-          setError('Could not retrieve profile data. Please refresh.');
+          console.error('Failed to load student dashboard data:', err);
+          setError('Could not retrieve dashboard data. Please refresh.');
         }
       } finally {
         if (isSubscribed) setLoading(false);
@@ -101,6 +189,47 @@ export default function StudentDashboard() {
   const skillsList = Array.isArray(profile?.skills) ? profile.skills : [];
   const fullName = profile?.fullName || activeUser?.displayName || 'Student';
   const firstName = fullName.split(' ')[0];
+
+  const activeRoadmapSummary = useMemo(() => {
+    if (roadmaps.length > 0) {
+      const current = roadmaps[0];
+      const matchingProgress = roadmapProgressList.find((p) => p.roadmapId === current.id) || roadmapProgressList[0];
+      const computedPercent =
+        typeof matchingProgress?.completionPercent === 'number'
+          ? matchingProgress.completionPercent
+          : typeof current.progressPercent === 'number'
+          ? current.progressPercent
+          : 0;
+
+      return {
+        hasRoadmap: true,
+        title: current.title || current.targetRole || 'Active Career Roadmap',
+        percent: Math.max(0, Math.min(100, Math.round(computedPercent))),
+      };
+    }
+
+    if (roadmapProgressList.length > 0) {
+      const latest = roadmapProgressList[0];
+      const pct = typeof latest.completionPercent === 'number' ? latest.completionPercent : 0;
+      return {
+        hasRoadmap: true,
+        title: latest.roadmapTitle || 'Career Roadmap Track',
+        percent: Math.max(0, Math.min(100, Math.round(pct))),
+      };
+    }
+
+    return {
+      hasRoadmap: false,
+      title: 'No active roadmap yet',
+      percent: 0,
+    };
+  }, [roadmaps, roadmapProgressList]);
+
+  const activeProjectsCount = projects.length;
+  const pendingInvites = useMemo(
+    () => incomingInvites.filter((inv) => !inv.status || inv.status === 'pending'),
+    [incomingInvites]
+  );
 
   const todayLabel = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
@@ -132,7 +261,7 @@ export default function StudentDashboard() {
       secondaryTo: '/student/projects',
     },
     requests: {
-      title: 'No incoming match requests',
+      title: 'No incoming team invitations',
       text: 'Complete your profile tags and bio to improve visibility in the student teammate discovery feed.',
       primaryLabel: 'Find Teammates',
       primaryTo: '/student/discovery',
@@ -193,6 +322,24 @@ export default function StudentDashboard() {
                 >
                   Retry
                 </button>
+              </div>
+            )}
+
+            {/* Partial Module Warning (Non-Breaking) */}
+            {!error && sectionWarnings.length > 0 && (
+              <div
+                role="status"
+                style={{
+                  padding: '12px 18px',
+                  borderRadius: '12px',
+                  backgroundColor: '#F8FAFC',
+                  border: '1px solid #E2E8F0',
+                  color: '#475569',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                }}
+              >
+                Some workspace items ({sectionWarnings.join(', ')}) could not be loaded right now; remaining modules are still available.
               </div>
             )}
 
@@ -328,7 +475,11 @@ export default function StudentDashboard() {
               <div className="sd-col-left">
                 {/* Summary Stat Cards */}
                 <section aria-label="Workspace metrics" className="sd-stats-row">
-                  <div className="sd-stat-card">
+                  <Link
+                    to="/student/projects"
+                    className="sd-stat-card sd-focusable"
+                    style={{ textDecoration: 'none', color: 'inherit' }}
+                  >
                     <div className="sd-stat-icon" aria-hidden="true">
                       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -336,12 +487,20 @@ export default function StudentDashboard() {
                     </div>
                     <div>
                       <div className="sd-stat-label">Active Projects</div>
-                      <div className="sd-stat-value">0</div>
-                      <div className="sd-stat-sub">Ready to collaborate</div>
+                      <div className="sd-stat-value">{activeProjectsCount}</div>
+                      <div className="sd-stat-sub">
+                        {teamMemberships.length > 0
+                          ? `${teamMemberships.length} active team${teamMemberships.length === 1 ? '' : 's'}`
+                          : 'Ready to collaborate'}
+                      </div>
                     </div>
-                  </div>
+                  </Link>
 
-                  <div className="sd-stat-card">
+                  <Link
+                    to="/student/applications"
+                    className="sd-stat-card sd-focusable"
+                    style={{ textDecoration: 'none', color: 'inherit' }}
+                  >
                     <div className="sd-stat-icon" aria-hidden="true">
                       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -351,13 +510,17 @@ export default function StudentDashboard() {
                       </svg>
                     </div>
                     <div>
-                      <div className="sd-stat-label">Match Requests</div>
-                      <div className="sd-stat-value">0</div>
+                      <div className="sd-stat-label">Team Invitations</div>
+                      <div className="sd-stat-value">{pendingInvites.length}</div>
                       <div className="sd-stat-sub">{skillsList.length} skill tags indexed</div>
                     </div>
-                  </div>
+                  </Link>
 
-                  <div className="sd-stat-card">
+                  <Link
+                    to="/student/profile"
+                    className="sd-stat-card sd-focusable"
+                    style={{ textDecoration: 'none', color: 'inherit' }}
+                  >
                     <div className="sd-stat-icon" aria-hidden="true">
                       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
@@ -371,7 +534,54 @@ export default function StudentDashboard() {
                         {isProfileIncomplete ? 'Complete skill tags' : 'Discovery active'}
                       </div>
                     </div>
+                  </Link>
+                </section>
+
+                {/* Active Roadmap & Progress Summary */}
+                <section className="sd-card" style={{ padding: '20px 22px' }} aria-label="Active roadmap progress">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Active Career Roadmap
+                      </div>
+                      <h2 style={{ margin: '3px 0 0 0', fontSize: '15.5px', fontWeight: 700, color: '#0F172A' }}>
+                        {activeRoadmapSummary.title}
+                      </h2>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span className="sd-badge sd-badge-blue">
+                        {activeRoadmapSummary.hasRoadmap ? `${activeRoadmapSummary.percent}% Complete` : 'Not Started'}
+                      </span>
+                      <Link
+                        to="/ai-hub/career-roadmap"
+                        className="sd-focusable"
+                        style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--blue)', textDecoration: 'none' }}
+                      >
+                        {activeRoadmapSummary.hasRoadmap ? 'Continue Roadmap →' : 'Start Roadmap →'}
+                      </Link>
+                    </div>
                   </div>
+
+                  {activeRoadmapSummary.hasRoadmap ? (
+                    <div style={{ marginTop: '12px' }}>
+                      <div style={{ width: '100%', height: '7px', borderRadius: '999px', backgroundColor: 'var(--blue-light)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${activeRoadmapSummary.percent}%`,
+                            height: '100%',
+                            borderRadius: '999px',
+                            backgroundColor: 'var(--blue)',
+                            transition: 'width 0.3s ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <p style={{ margin: '8px 0 0 0', fontSize: '12.5px', color: '#64748B' }}>
+                      You have not saved a roadmap yet. Open Career Roadmap to choose a track and check off milestones.
+                    </p>
+                  )}
                 </section>
 
                 {/* AI Collaboration Engines */}
@@ -515,9 +725,9 @@ export default function StudentDashboard() {
                       }}
                     >
                       {[
-                        { id: 'projects', label: 'My Projects' },
-                        { id: 'requests', label: 'Incoming Requests' },
-                        { id: 'saved', label: 'Saved Opportunities' },
+                        { id: 'projects', label: `My Projects (${projects.length})` },
+                        { id: 'requests', label: `Team Invites (${pendingInvites.length})` },
+                        { id: 'saved', label: `Saved Opportunities (${savedOpportunities.length})` },
                       ].map((tab) => {
                         const isActive = activeTab === tab.id;
                         return (
@@ -548,87 +758,196 @@ export default function StudentDashboard() {
                     </div>
 
                     <Link
-                      to="/student/opportunities"
+                      to={
+                        activeTab === 'projects'
+                          ? '/student/projects'
+                          : activeTab === 'requests'
+                          ? '/student/applications'
+                          : '/student/opportunities'
+                      }
                       className="sd-focusable"
-                      style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--blue)' }}
+                      style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--blue)', textDecoration: 'none' }}
                     >
                       View all →
                     </Link>
                   </div>
 
-                  {/* Branded Clean Empty State */}
-                  <div
-                    style={{
-                      textAlign: 'center',
-                      padding: '44px 20px',
-                      borderRadius: '14px',
-                      backgroundColor: 'var(--off-white)',
-                      border: '1px dashed #CBD5E1',
-                    }}
-                  >
+                  {/* Active Tab Items or Guided Empty State */}
+                  {activeTab === 'projects' && projects.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {projects.slice(0, 4).map((proj) => (
+                        <Link
+                          key={proj.id}
+                          to="/student/projects"
+                          className="sd-focusable"
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '14px 16px',
+                            borderRadius: '12px',
+                            backgroundColor: 'var(--off-white)',
+                            border: '1px solid var(--border)',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                              {proj.title || 'Untitled Project'}
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                              {proj.domain || 'Software Development'}
+                            </div>
+                          </div>
+                          <span className="sd-badge sd-badge-blue">{proj.status || 'Active'}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {activeTab === 'requests' && pendingInvites.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {pendingInvites.slice(0, 4).map((invite) => (
+                        <Link
+                          key={invite.id}
+                          to="/student/applications"
+                          className="sd-focusable"
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '14px 16px',
+                            borderRadius: '12px',
+                            backgroundColor: 'var(--off-white)',
+                            border: '1px solid var(--border)',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                              {invite.teamName || 'Project Team'}
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                              Invited by {invite.fromName || 'Teammate'} · Role: {invite.role || 'Contributor'}
+                            </div>
+                          </div>
+                          <span className="sd-badge sd-badge-blue">Pending</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {activeTab === 'saved' && savedOpportunities.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {savedOpportunities.slice(0, 4).map((opp) => (
+                        <Link
+                          key={opp.id}
+                          to="/student/opportunities"
+                          className="sd-focusable"
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '14px 16px',
+                            borderRadius: '12px',
+                            backgroundColor: 'var(--off-white)',
+                            border: '1px solid var(--border)',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                              {opp.title || opp.opportunityTitle || 'Saved Opportunity'}
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                              {opp.organizationName || opp.category || 'Campus & Tech Opportunity'}
+                            </div>
+                          </div>
+                          <span className="sd-badge sd-badge-slate">Saved</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {((activeTab === 'projects' && projects.length === 0) ||
+                    (activeTab === 'requests' && pendingInvites.length === 0) ||
+                    (activeTab === 'saved' && savedOpportunities.length === 0)) && (
                     <div
-                      aria-hidden="true"
                       style={{
-                        width: '48px',
-                        height: '48px',
-                        backgroundColor: '#FFFFFF',
-                        borderRadius: '12px',
-                        border: '1px solid var(--blue-border)',
-                        color: 'var(--blue)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        margin: '0 auto 14px auto',
-                        boxShadow: '0 2px 8px rgba(37, 99, 235, 0.06)',
+                        textAlign: 'center',
+                        padding: '44px 20px',
+                        borderRadius: '14px',
+                        backgroundColor: 'var(--off-white)',
+                        border: '1px dashed #CBD5E1',
                       }}
                     >
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                        <line x1="12" y1="11" x2="12" y2="17" />
-                        <line x1="9" y1="14" x2="15" y2="14" />
-                      </svg>
-                    </div>
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                      {emptyStates.title}
-                    </h3>
-                    <p style={{ margin: '6px auto 20px auto', fontSize: '12.5px', color: '#64748B', maxWidth: '410px', lineHeight: 1.6 }}>
-                      {emptyStates.text}
-                    </p>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
-                      <Link
-                        to={emptyStates.primaryTo}
-                        className="sd-focusable"
+                      <div
+                        aria-hidden="true"
                         style={{
-                          textDecoration: 'none',
-                          padding: '9px 18px',
-                          backgroundColor: 'var(--blue)',
-                          color: '#FFFFFF',
-                          fontSize: '12.5px',
-                          fontWeight: 700,
-                          borderRadius: '10px',
-                          boxShadow: '0 4px 12px rgba(37, 99, 235, 0.18)',
-                        }}
-                      >
-                        {emptyStates.primaryLabel}
-                      </Link>
-                      <Link
-                        to={emptyStates.secondaryTo}
-                        className="sd-focusable"
-                        style={{
-                          textDecoration: 'none',
-                          padding: '9px 18px',
+                          width: '48px',
+                          height: '48px',
                           backgroundColor: '#FFFFFF',
-                          border: '1px solid #CBD5E1',
-                          color: '#334155',
-                          fontSize: '12.5px',
-                          fontWeight: 700,
-                          borderRadius: '10px',
+                          borderRadius: '12px',
+                          border: '1px solid var(--blue-border)',
+                          color: 'var(--blue)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          margin: '0 auto 14px auto',
+                          boxShadow: '0 2px 8px rgba(37, 99, 235, 0.06)',
                         }}
                       >
-                        {emptyStates.secondaryLabel}
-                      </Link>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                          <line x1="12" y1="11" x2="12" y2="17" />
+                          <line x1="9" y1="14" x2="15" y2="14" />
+                        </svg>
+                      </div>
+                      <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
+                        {emptyStates.title}
+                      </h3>
+                      <p style={{ margin: '6px auto 20px auto', fontSize: '12.5px', color: '#64748B', maxWidth: '410px', lineHeight: 1.6 }}>
+                        {emptyStates.text}
+                      </p>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
+                        <Link
+                          to={emptyStates.primaryTo}
+                          className="sd-focusable"
+                          style={{
+                            textDecoration: 'none',
+                            padding: '9px 18px',
+                            backgroundColor: 'var(--blue)',
+                            color: '#FFFFFF',
+                            fontSize: '12.5px',
+                            fontWeight: 700,
+                            borderRadius: '10px',
+                            boxShadow: '0 4px 12px rgba(37, 99, 235, 0.18)',
+                          }}
+                        >
+                          {emptyStates.primaryLabel}
+                        </Link>
+                        <Link
+                          to={emptyStates.secondaryTo}
+                          className="sd-focusable"
+                          style={{
+                            textDecoration: 'none',
+                            padding: '9px 18px',
+                            backgroundColor: '#FFFFFF',
+                            border: '1px solid #CBD5E1',
+                            color: '#334155',
+                            fontSize: '12.5px',
+                            fontWeight: 700,
+                            borderRadius: '10px',
+                          }}
+                        >
+                          {emptyStates.secondaryLabel}
+                        </Link>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </section>
               </div>
 

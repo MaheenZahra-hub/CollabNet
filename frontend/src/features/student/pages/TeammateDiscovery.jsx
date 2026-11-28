@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, getDocs } from 'firebase/firestore';
-import { db } from '../../../config/firebase.js';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
-import { getStudentFirestoreDoc } from '../../../services/studentService';
+import {
+  getDiscoverableStudents,
+  getStudentFirestoreDoc,
+} from '../../../services/studentService';
 import { sendTeamInvite } from '../../../services/teamService';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
@@ -32,8 +33,8 @@ export default function TeammateDiscovery() {
     async function loadStudents() {
       try {
         setLoading(true);
-        const [studentsSnap, myProfile] = await Promise.all([
-          getDocs(collection(db, 'students')),
+        const [discoverablePeers, myProfile] = await Promise.all([
+          getDiscoverableStudents(),
           activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
         ]);
 
@@ -44,11 +45,11 @@ export default function TeammateDiscovery() {
           : [];
         setMySkills(ownSkills);
 
-        const allPeers = studentsSnap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((student) => student.id !== activeUser?.uid && student.uid !== activeUser?.uid);
+        const filteredSelf = discoverablePeers.filter(
+          (student) => student.id !== activeUser?.uid && student.uid !== activeUser?.uid
+        );
 
-        setPeers(allPeers);
+        setPeers(filteredSelf);
       } catch (err) {
         console.error('Failed to load students for discovery:', err);
       } finally {
@@ -190,17 +191,17 @@ export default function TeammateDiscovery() {
           <SubPageEmptyState
             title={
               peers.length === 0
-                ? 'No other student profiles found yet'
+                ? 'No discoverable student profiles found yet'
                 : 'No teammates match your search'
             }
             description={
               peers.length === 0
-                ? 'As more verified students complete their onboarding profiles, they will appear here for collaboration.'
+                ? 'Students with public or university-peer profiles will appear here once they complete onboarding.'
                 : 'Try searching for a broader skill tag or resetting your domain filter.'
             }
             primaryAction={
               peers.length === 0
-                ? { label: 'Update My Profile', to: '/student-onboarding' }
+                ? { label: 'Privacy & Discovery Settings', to: '/student/settings' }
                 : {
                     label: 'Reset Filters',
                     onClick: () => {
@@ -226,7 +227,7 @@ export default function TeammateDiscovery() {
 
               return (
                 <article
-                  key={peer.id}
+                  key={peer.id || peer.uid}
                   className="sd-card sd-card-hover"
                   style={{
                     padding: '22px',
@@ -270,7 +271,7 @@ export default function TeammateDiscovery() {
                           {name}
                         </h2>
                         <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: 'var(--gray)' }}>
-                          {peer.degree || 'BS Computer Science'} • {peer.university || 'University'}
+                          {peer.degree || 'Student'} • {peer.university || 'University'}
                         </p>
                       </div>
                     </div>
@@ -353,9 +354,13 @@ export default function TeammateDiscovery() {
                       >
                         GitHub ↗
                       </a>
+                    ) : peer.graduationYear ? (
+                      <span style={{ fontSize: '11.5px', color: 'var(--light-gray)' }}>
+                        Class of {peer.graduationYear}
+                      </span>
                     ) : (
                       <span style={{ fontSize: '11.5px', color: 'var(--light-gray)' }}>
-                        Class of {peer.graduationYear || '2027'}
+                        Verified Peer
                       </span>
                     )}
 
