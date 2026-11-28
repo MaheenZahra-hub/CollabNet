@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
 import { getStudentProfile, getStudentFirestoreDoc } from '../../../services/studentService';
+import { calculateStudentProfileCompletion } from '../../../utils/formValidation';
 
 function DashboardSkeleton() {
   return (
@@ -33,6 +34,7 @@ function DashboardSkeleton() {
 }
 
 export default function StudentDashboard() {
+  const navigate = useNavigate();
   const { user, currentUser, studentProfile } = useAuth();
   const activeUser = user || currentUser;
 
@@ -61,6 +63,13 @@ export default function StudentDashboard() {
           ...(apiResult.status === 'fulfilled' && apiResult.value?.success ? apiResult.value.data : {}),
           ...(firestoreDoc.status === 'fulfilled' && firestoreDoc.value ? firestoreDoc.value : {}),
         };
+
+        const skippedOnboarding = sessionStorage.getItem('skipOnboardingRedirect') === 'true';
+        if (isSubscribed && !mergedProfile?.profileCompleted && !skippedOnboarding) {
+          navigate('/student/onboarding', { replace: true });
+          return;
+        }
+
         if (isSubscribed && Object.keys(mergedProfile).length > 0) {
           setProfile(mergedProfile);
         }
@@ -79,7 +88,7 @@ export default function StudentDashboard() {
     return () => {
       isSubscribed = false;
     };
-  }, [activeUser?.uid]);
+  }, [activeUser?.uid, navigate]);
 
   useEffect(() => {
     if (studentProfile) {
@@ -87,18 +96,8 @@ export default function StudentDashboard() {
     }
   }, [studentProfile]);
 
-  const calculateCompletion = () => {
-    if (!profile) return 30;
-    const fields = ['fullName', 'university', 'degree', 'graduationYear', 'bio', 'skills'];
-    const completed = fields.filter((f) => {
-      if (Array.isArray(profile[f])) return profile[f].length > 0;
-      return Boolean(profile[f]);
-    });
-    return Math.round((completed.length / fields.length) * 100);
-  };
-
-  const completionPercent = calculateCompletion();
-  const isProfileIncomplete = completionPercent < 75;
+  const completionPercent = profile ? calculateStudentProfileCompletion(profile) : 30;
+  const isProfileIncomplete = !profile?.profileCompleted || completionPercent < 75;
   const skillsList = Array.isArray(profile?.skills) ? profile.skills : [];
   const fullName = profile?.fullName || activeUser?.displayName || 'Student';
   const firstName = fullName.split(' ')[0];
@@ -305,7 +304,7 @@ export default function StudentDashboard() {
                   </div>
                 </div>
                 <Link
-                  to="/student/profile"
+                  to={!profile?.profileCompleted ? '/student/onboarding' : '/student/profile'}
                   className="sd-focusable"
                   style={{
                     textDecoration: 'none',

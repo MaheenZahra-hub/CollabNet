@@ -11,10 +11,21 @@ import {
   SEMESTER_OPTIONS,
   UNIVERSITY_OPTIONS,
 } from '../../../utils/constants';
-import { validateStudentProfile } from '../../../utils/formValidation';
+import {
+  calculateStudentProfileCompletion,
+  validateStudentProfile,
+} from '../../../utils/formValidation';
 import Spinner from '../../../components/ui/Spinner';
 import Navbar from '../../../components/layout/Navbar';
 import SkillTagInput from '../components/SkillTagInput';
+
+const AVAILABILITY_OPTIONS = [
+  'Open to Hackathons & Team Projects',
+  'Part-Time Collaborations (5–10 hrs/week)',
+  'Research & Thesis Collaboration',
+  'Open-Source & Weekend Sprints',
+  'Currently Exploring Only',
+];
 
 class ProfileErrorBoundary extends Component {
   constructor(props) {
@@ -39,6 +50,59 @@ class ProfileErrorBoundary extends Component {
     }
     return this.props.children;
   }
+}
+
+function StudentAvatar({ photoUrl, name, size = 60 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
+  const initials = (name || 'Student')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+
+  if (photoUrl && !imgFailed) {
+    return (
+      <img
+        src={photoUrl}
+        alt={name}
+        onError={() => setImgFailed(true)}
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          borderRadius: '16px',
+          objectFit: 'cover',
+          border: '1px solid #cbd5e1',
+          flexShrink: 0,
+        }}
+      />
+    );
+  }
+
+  return (
+    <div
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        borderRadius: '16px',
+        background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+        color: '#ffffff',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontWeight: 800,
+        fontSize: '20px',
+        flexShrink: 0,
+      }}
+    >
+      {initials}
+    </div>
+  );
 }
 
 function TagChipField({ id, label, placeholder, items, onChange }) {
@@ -292,6 +356,7 @@ function StudentProfileContent() {
 
   const [formData, setFormData] = useState({
     fullName: '',
+    photoUrl: '',
     headline: '',
     bio: '',
     university: '',
@@ -304,6 +369,11 @@ function StudentProfileContent() {
     tools: [],
     softSkills: [],
     interests: [],
+    careerGoals: '',
+    experience: '',
+    projectsSummary: '',
+    certifications: '',
+    availability: '',
     githubUrl: '',
     linkedinUrl: '',
     portfolioUrl: '',
@@ -344,6 +414,7 @@ function StudentProfileContent() {
           setFormData((prev) => ({
             ...prev,
             fullName: existing.fullName || existing.name || activeUser.displayName || '',
+            photoUrl: existing.photoUrl || '',
             headline: existing.headline || '',
             bio: existing.bio || '',
             university: matchedUni,
@@ -356,6 +427,11 @@ function StudentProfileContent() {
             tools: Array.isArray(existing.tools) ? existing.tools : [],
             softSkills: Array.isArray(existing.softSkills) ? existing.softSkills : [],
             interests: Array.isArray(existing.interests) ? existing.interests : [],
+            careerGoals: existing.careerGoals || '',
+            experience: existing.experience || '',
+            projectsSummary: existing.projectsSummary || '',
+            certifications: existing.certifications || '',
+            availability: existing.availability || '',
             githubUrl: existing.links?.github || '',
             linkedinUrl: existing.links?.linkedin || '',
             portfolioUrl: existing.links?.portfolio || '',
@@ -497,12 +573,7 @@ function StudentProfileContent() {
   const displaySemester = displayProfile.semester || 'Not specified';
   const displayGradYear = displayProfile.graduationYear || 'Not specified';
   const links = displayProfile.links || {};
-
-  const completionFields = ['fullName', 'university', 'degree', 'graduationYear', 'bio', 'skills'];
-  const completedCount = completionFields.filter((f) =>
-    Array.isArray(displayProfile[f]) ? displayProfile[f].length > 0 : Boolean(displayProfile[f])
-  ).length;
-  const completionPercent = Math.round((completedCount / completionFields.length) * 100);
+  const completionPercent = calculateStudentProfileCompletion(displayProfile);
 
   return (
     <>
@@ -541,28 +612,7 @@ function StudentProfileContent() {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <div
-                      style={{
-                        width: '60px',
-                        height: '60px',
-                        borderRadius: '16px',
-                        background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-                        color: '#ffffff',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 800,
-                        fontSize: '20px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {displayName
-                        .split(' ')
-                        .map((p) => p[0])
-                        .join('')
-                        .toUpperCase()
-                        .slice(0, 2)}
-                    </div>
+                    <StudentAvatar photoUrl={displayProfile.photoUrl} name={displayName} size={60} />
                     <div>
                       <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>
                         {displayName}
@@ -654,6 +704,63 @@ function StudentProfileContent() {
                       SOFT SKILLS
                     </div>
                     <ReadOnlyChips items={displayProfile.softSkills} emptyText="No soft skills listed yet." />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '8px' }}>
+                      DOMAINS OF INTEREST
+                    </div>
+                    <ReadOnlyChips items={displayProfile.interests} emptyText="No domains selected yet." />
+                  </div>
+                </div>
+              </section>
+
+              <section className="onboarding-card">
+                <div className="onboarding-card-header">
+                  <div>
+                    <span className="onboarding-step-badge">Career &amp; Background</span>
+                    <h2>Goals, Experience &amp; Achievements</h2>
+                  </div>
+                </div>
+                <div className="onboarding-grid-2">
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>CAREER GOALS</div>
+                    <div style={{ fontSize: '13.5px', color: '#0f172a', marginTop: '4px', lineHeight: 1.5 }}>
+                      {displayProfile.careerGoals || (
+                        <span style={{ color: '#64748b', fontStyle: 'italic' }}>Not specified</span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>COLLABORATION PREFERENCE</div>
+                    <div style={{ fontSize: '13.5px', color: '#0f172a', marginTop: '4px', lineHeight: 1.5 }}>
+                      {displayProfile.availability || (
+                        <span style={{ color: '#64748b', fontStyle: 'italic' }}>Not specified</span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>EXPERIENCE SUMMARY</div>
+                    <div style={{ fontSize: '13.5px', color: '#0f172a', marginTop: '4px', lineHeight: 1.5 }}>
+                      {displayProfile.experience || (
+                        <span style={{ color: '#64748b', fontStyle: 'italic' }}>No experience added yet</span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>NOTABLE PROJECTS</div>
+                    <div style={{ fontSize: '13.5px', color: '#0f172a', marginTop: '4px', lineHeight: 1.5 }}>
+                      {displayProfile.projectsSummary || (
+                        <span style={{ color: '#64748b', fontStyle: 'italic' }}>No projects listed yet</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="onboarding-col-span-2">
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>CERTIFICATIONS &amp; ACHIEVEMENTS</div>
+                    <div style={{ fontSize: '13.5px', color: '#0f172a', marginTop: '4px', lineHeight: 1.5 }}>
+                      {displayProfile.certifications || (
+                        <span style={{ color: '#64748b', fontStyle: 'italic' }}>No certifications added yet</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </section>
@@ -763,6 +870,22 @@ function StudentProfileContent() {
                     </div>
 
                     <div className="form-group">
+                      <label htmlFor="photoUrl">Profile Picture URL (optional)</label>
+                      <input
+                        id="photoUrl"
+                        name="photoUrl"
+                        type="url"
+                        placeholder="https://example.com/avatar.jpg"
+                        value={formData.photoUrl}
+                        onChange={handleChange}
+                        className={fieldErrors.photoUrl ? 'field-invalid' : ''}
+                      />
+                      {fieldErrors.photoUrl && (
+                        <small className="field-error">{fieldErrors.photoUrl}</small>
+                      )}
+                    </div>
+
+                    <div className="form-group onboarding-col-span-2">
                       <label htmlFor="headline">Headline / Title</label>
                       <input
                         id="headline"
@@ -956,11 +1079,108 @@ function StudentProfileContent() {
                   </div>
                 </section>
 
-                {/* 4. Links & Socials */}
+                {/* 4. Career Goals, Experience & Achievements */}
                 <section className="onboarding-card">
                   <div className="onboarding-card-header">
                     <div>
-                      <span className="onboarding-step-badge">04 · Links &amp; Socials</span>
+                      <span className="onboarding-step-badge">04 · Career &amp; Background</span>
+                      <h2>Goals, Experience &amp; Achievements</h2>
+                    </div>
+                  </div>
+
+                  <div className="onboarding-grid-2">
+                    <div className="form-group">
+                      <label htmlFor="careerGoals">Career Goals</label>
+                      <input
+                        id="careerGoals"
+                        name="careerGoals"
+                        type="text"
+                        maxLength={600}
+                        placeholder="e.g., Full-Stack Engineer or Applied AI Researcher"
+                        value={formData.careerGoals}
+                        onChange={handleChange}
+                        className={fieldErrors.careerGoals ? 'field-invalid' : ''}
+                      />
+                      {fieldErrors.careerGoals && (
+                        <small className="field-error">{fieldErrors.careerGoals}</small>
+                      )}
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="availability">Collaboration Preference</label>
+                      <select
+                        id="availability"
+                        name="availability"
+                        value={formData.availability}
+                        onChange={handleChange}
+                      >
+                        <option value="">Select collaboration preference</option>
+                        {AVAILABILITY_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group onboarding-col-span-2">
+                      <label htmlFor="experience">Experience Summary</label>
+                      <textarea
+                        id="experience"
+                        name="experience"
+                        rows={2}
+                        maxLength={1500}
+                        placeholder="Internships, hackathons, research, or leadership roles..."
+                        value={formData.experience}
+                        onChange={handleChange}
+                        className={fieldErrors.experience ? 'field-invalid' : ''}
+                      />
+                      {fieldErrors.experience && (
+                        <small className="field-error">{fieldErrors.experience}</small>
+                      )}
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="projectsSummary">Notable Projects</label>
+                      <textarea
+                        id="projectsSummary"
+                        name="projectsSummary"
+                        rows={2}
+                        maxLength={1200}
+                        placeholder="Key academic or personal builds..."
+                        value={formData.projectsSummary}
+                        onChange={handleChange}
+                        className={fieldErrors.projectsSummary ? 'field-invalid' : ''}
+                      />
+                      {fieldErrors.projectsSummary && (
+                        <small className="field-error">{fieldErrors.projectsSummary}</small>
+                      )}
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="certifications">Certifications &amp; Achievements</label>
+                      <textarea
+                        id="certifications"
+                        name="certifications"
+                        rows={2}
+                        maxLength={1000}
+                        placeholder="Certifications, awards, or honors..."
+                        value={formData.certifications}
+                        onChange={handleChange}
+                        className={fieldErrors.certifications ? 'field-invalid' : ''}
+                      />
+                      {fieldErrors.certifications && (
+                        <small className="field-error">{fieldErrors.certifications}</small>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                {/* 5. Links & Socials */}
+                <section className="onboarding-card">
+                  <div className="onboarding-card-header">
+                    <div>
+                      <span className="onboarding-step-badge">05 · Links &amp; Socials</span>
                       <h2>Developer &amp; Portfolio Links</h2>
                     </div>
                   </div>
@@ -1016,11 +1236,11 @@ function StudentProfileContent() {
                   </div>
                 </section>
 
-                {/* 5. Contact Preferences */}
+                {/* 6. Contact Preferences */}
                 <section className="onboarding-card">
                   <div className="onboarding-card-header">
                     <div>
-                      <span className="onboarding-step-badge">05 · Contact Preferences</span>
+                      <span className="onboarding-step-badge">06 · Contact Preferences</span>
                       <h2>Optional Contact Details</h2>
                     </div>
                   </div>
