@@ -1,0 +1,115 @@
+import api from './api';
+
+const TRACK_TO_ROLE = {
+  fullstack: 'Full-Stack Software Engineer',
+  ai: 'AI / Machine Learning Engineer',
+  uiux: 'Product & UI/UX Designer',
+  'security-systems': 'Cybersecurity & Systems Engineer',
+  undecided: 'Software Engineer',
+};
+
+function extractErrorMessage(error, fallback) {
+  const data = error?.response?.data;
+  const candidates = [data?.error, data?.message, error?.message];
+
+  for (const item of candidates) {
+    if (typeof item === 'string' && item.trim()) {
+      return item.trim();
+    }
+    if (item && typeof item === 'object') {
+      if (typeof item.message === 'string' && item.message.trim()) {
+        return item.message.trim();
+      }
+      if (typeof item.error === 'string' && item.error.trim()) {
+        return item.error.trim();
+      }
+    }
+  }
+
+  return fallback;
+}
+
+function formatSkillsString(rawSkills = []) {
+  const unique = Array.from(
+    new Set(
+      (Array.isArray(rawSkills) ? rawSkills : [rawSkills])
+        .map((s) => String(s || '').trim())
+        .filter(Boolean)
+    )
+  );
+  const joined = unique.join(', ') || 'General Programming';
+  return joined.slice(0, 1000).trim();
+}
+
+export async function submitCareerDiscoveryQuiz(payload, studentProfile = null) {
+  const answers = payload?.answers || {};
+
+  const skillSource =
+    Array.isArray(answers.existingSkills) && answers.existingSkills.length > 0
+      ? answers.existingSkills
+      : Array.isArray(studentProfile?.skills) && studentProfile.skills.length > 0
+      ? studentProfile.skills
+      : answers.technicalInterests || [];
+
+  const skills = formatSkillsString(skillSource);
+
+  const rawYear =
+    studentProfile?.degreeYear ||
+    studentProfile?.yearOfStudy ||
+    studentProfile?.academicYear ||
+    studentProfile?.year ||
+    'Undergraduate';
+  const degreeYear = String(rawYear).trim().slice(0, 50) || 'Undergraduate';
+
+  const rawRole =
+    TRACK_TO_ROLE[answers.targetCareerTrack] ||
+    answers.targetCareerTrack ||
+    'Software Engineer';
+  const targetRole = String(rawRole).trim().slice(0, 200) || 'Software Engineer';
+
+  try {
+    const response = await api.post('/ai/roadmap', {
+      source: 'career-discovery-quiz',
+      skills,
+      degreeYear,
+      targetRole,
+      ...payload,
+    });
+    return response?.data ?? response;
+  } catch (error) {
+    const status = error?.response?.status;
+
+    if (status === 400) {
+      throw new Error(
+        extractErrorMessage(error, 'Some quiz answers were invalid. Please review and try again.'),
+        { cause: error }
+      );
+    }
+    if (status === 401 || status === 403) {
+      throw new Error(
+        extractErrorMessage(error, 'Your session expired. Please sign in again.'),
+        { cause: error }
+      );
+    }
+    if (status === 429) {
+      throw new Error(
+        extractErrorMessage(error, 'Too many requests right now. Please wait and try again.'),
+        { cause: error }
+      );
+    }
+    if (status >= 500) {
+      throw new Error(
+        extractErrorMessage(error, 'Server error while submitting quiz. Your answers are saved.'),
+        { cause: error }
+      );
+    }
+
+    throw new Error(
+      extractErrorMessage(
+        error,
+        'Could not reach the server. Your answers are saved—please try again.'
+      ),
+      { cause: error }
+    );
+  }
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
@@ -6,12 +6,25 @@ import { useAuth } from '../../../context/authContext';
 import { getStudentFirestoreDoc } from '../../../services/studentService';
 import SubPageHeader from '../../student/components/SubPageHeader';
 import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
+import CareerDiscoveryQuiz from '../components/CareerDiscoveryQuiz';
+
+const QUIZ_OPEN_KEY_PREFIX = 'collabnet_career_quiz_open_v2';
 
 const ROADMAP_TRACKS = {
   fullstack: {
     label: 'Full-Stack Software Engineer',
-    summary: 'Master modern frontend architecture, REST/real-time APIs, relational & document databases, and cloud deployment.',
-    recommendedSkills: ['React', 'JavaScript', 'Node.js', 'Express', 'MySQL', 'MongoDB', 'Firebase', 'Git'],
+    summary:
+      'Master modern frontend architecture, REST/real-time APIs, relational & document databases, and cloud deployment.',
+    recommendedSkills: [
+      'React',
+      'JavaScript',
+      'Node.js',
+      'Express',
+      'MySQL',
+      'MongoDB',
+      'Firebase',
+      'Git',
+    ],
     phases: [
       {
         id: 'fs-1',
@@ -47,8 +60,17 @@ const ROADMAP_TRACKS = {
   },
   ai: {
     label: 'AI / Machine Learning Engineer',
-    summary: 'Transition from Python data manipulation to applied LLM workflows, evaluation pipelines, and intelligent web apps.',
-    recommendedSkills: ['Python', 'NumPy', 'Pandas', 'Machine Learning', 'REST APIs', 'React', 'Firebase'],
+    summary:
+      'Transition from Python data manipulation to applied LLM workflows, evaluation pipelines, and intelligent web apps.',
+    recommendedSkills: [
+      'Python',
+      'NumPy',
+      'Pandas',
+      'Machine Learning',
+      'REST APIs',
+      'React',
+      'Firebase',
+    ],
     phases: [
       {
         id: 'ai-1',
@@ -84,8 +106,17 @@ const ROADMAP_TRACKS = {
   },
   uiux: {
     label: 'Product & UI/UX Designer',
-    summary: 'Design accessible, high-contrast user interfaces from user research and wireframes to interactive Figma prototypes.',
-    recommendedSkills: ['Figma', 'UI/UX Design', 'Wireframing', 'Design Systems', 'HTML', 'CSS', 'React'],
+    summary:
+      'Design accessible, high-contrast user interfaces from user research and wireframes to interactive Figma prototypes.',
+    recommendedSkills: [
+      'Figma',
+      'UI/UX Design',
+      'Wireframing',
+      'Design Systems',
+      'HTML',
+      'CSS',
+      'React',
+    ],
     phases: [
       {
         id: 'ux-1',
@@ -124,11 +155,32 @@ const ROADMAP_TRACKS = {
 export default function CareerRoadmap() {
   const { user, currentUser } = useAuth();
   const activeUser = user || currentUser;
+  const quizOpenKey = `${QUIZ_OPEN_KEY_PREFIX}_${activeUser?.uid || 'guest'}`;
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedTrack, setSelectedTrack] = useState('fullstack');
   const [completedSteps, setCompletedSteps] = useState({});
+  const [showQuiz, setShowQuiz] = useState(() => {
+    try {
+      return window.localStorage.getItem(quizOpenKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [quizResult, setQuizResult] = useState(null);
+
+  useEffect(() => {
+    try {
+      if (showQuiz) {
+        window.localStorage.setItem(quizOpenKey, 'true');
+      } else {
+        window.localStorage.removeItem(quizOpenKey);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [quizOpenKey, showQuiz]);
 
   useEffect(() => {
     let mounted = true;
@@ -153,19 +205,14 @@ export default function CareerRoadmap() {
     };
   }, [activeUser?.uid]);
 
-  const track = ROADMAP_TRACKS[selectedTrack];
-  const studentSkills = useMemo(
-    () => (Array.isArray(profile?.skills) ? profile.skills : []),
-    [profile?.skills]
-  );
+  const track = ROADMAP_TRACKS[selectedTrack] || ROADMAP_TRACKS.fullstack;
+  const studentSkills = Array.isArray(profile?.skills) ? profile.skills : [];
 
-  const skillComparison = useMemo(() => {
-    const lowerOwned = studentSkills.map((s) => s.toLowerCase());
-    return track.recommendedSkills.map((skill) => ({
-      name: skill,
-      acquired: lowerOwned.includes(skill.toLowerCase()),
-    }));
-  }, [studentSkills, track]);
+  const lowerOwned = studentSkills.map((s) => String(s).toLowerCase());
+  const skillComparison = track.recommendedSkills.map((skill) => ({
+    name: skill,
+    acquired: lowerOwned.includes(skill.toLowerCase()),
+  }));
 
   const totalTasks = track.phases.reduce((acc, p) => acc + p.tasks.length, 0);
   const completedCount = track.phases.reduce(
@@ -173,10 +220,33 @@ export default function CareerRoadmap() {
       acc + p.tasks.filter((_, idx) => Boolean(completedSteps[`${p.id}-${idx}`])).length,
     0
   );
-  const progressPercent = Math.round((completedCount / totalTasks) * 100);
+  const progressPercent = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
 
   const toggleTask = (key) => {
     setCompletedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleQuizSuccess = (result, payload) => {
+    const recommended =
+      result?.recommendedTrack ||
+      result?.track ||
+      (ROADMAP_TRACKS[payload?.answers?.targetCareerTrack]
+        ? payload.answers.targetCareerTrack
+        : null);
+
+    if (recommended && ROADMAP_TRACKS[recommended]) {
+      setSelectedTrack(recommended);
+    }
+
+    const rawSummary = result?.summary || result?.analysis;
+    setQuizResult({
+      recommendedTrack: recommended,
+      summary:
+        typeof rawSummary === 'string' && rawSummary.trim()
+          ? rawSummary
+          : 'Your Career Discovery Quiz responses have been submitted and analyzed.',
+    });
+    setShowQuiz(false);
   };
 
   return (
@@ -190,226 +260,379 @@ export default function CareerRoadmap() {
           title="Personalized Career Roadmap"
           description="Select a target engineering or product track to benchmark your current profile skills and track milestone completion."
           actions={
-            <Link
-              to="/student-onboarding"
-              className="sd-focusable"
-              style={{
-                padding: '10px 16px',
-                borderRadius: '10px',
-                border: '1px solid var(--blue-border)',
-                backgroundColor: 'var(--blue-light)',
-                color: 'var(--blue-dark)',
-                fontSize: '12.5px',
-                fontWeight: 700,
-              }}
-            >
-              Update Profile Skills
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setShowQuiz((prev) => !prev)}
+                className="btn btn-primary sd-focusable"
+                style={{ fontSize: '12.5px', fontWeight: 700 }}
+              >
+                {showQuiz ? 'Back to Roadmap' : 'Discover My Career'}
+              </button>
+
+              <Link
+                to="/student-onboarding"
+                className="sd-focusable"
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--blue-border)',
+                  backgroundColor: 'var(--blue-light)',
+                  color: 'var(--blue-dark)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                }}
+              >
+                Update Profile Skills
+              </Link>
+            </div>
           }
         />
 
-        {/* Track Selector Pills */}
-        <section
-          aria-label="Target career tracks"
-          className="sd-card"
-          style={{
-            padding: '16px 20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '12px',
-          }}
-        >
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {Object.entries(ROADMAP_TRACKS).map(([key, item]) => {
-              const isActive = selectedTrack === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSelectedTrack(key)}
-                  className="sd-focusable"
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: '10px',
-                    border: isActive ? '1px solid var(--blue)' : '1px solid var(--border)',
-                    backgroundColor: isActive ? 'var(--blue)' : 'var(--white)',
-                    color: isActive ? '#FFFFFF' : 'var(--dark-gray)',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="sd-badge sd-badge-blue">
-            {completedCount} of {totalTasks} Milestones Done ({progressPercent}%)
-          </span>
-        </section>
-
-        {loading ? (
-          <SubPageGridSkeleton count={3} />
-        ) : (
-          <div className="sd-grid">
-            {/* Left Column: Track Overview & Phase Checklists */}
-            <div className="sd-col-left">
-              <section className="sd-card" style={{ padding: '24px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--black)' }}>
-                      {track.label}
-                    </h2>
-                    <p style={{ margin: '6px 0 0 0', fontSize: '13.5px', color: 'var(--gray)', lineHeight: 1.6 }}>
-                      {track.summary}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Progress Bar */}
-                <div style={{ marginTop: '18px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700, marginBottom: '6px' }}>
-                    <span style={{ color: 'var(--dark-gray)' }}>Roadmap Progress</span>
-                    <span style={{ color: 'var(--blue)' }}>{progressPercent}%</span>
-                  </div>
-                  <div style={{ width: '100%', height: '8px', borderRadius: '999px', backgroundColor: 'var(--blue-light)', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${progressPercent}%`,
-                        height: '100%',
-                        borderRadius: '999px',
-                        backgroundColor: 'var(--blue)',
-                        transition: 'width 0.3s ease',
-                      }}
-                    />
-                  </div>
-                </div>
-              </section>
-
-              {track.phases.map((phase) => (
-                <section key={phase.id} className="sd-card" style={{ padding: '22px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                    <div>
-                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--blue)', letterSpacing: '0.04em' }}>
-                        {phase.phase}
-                      </span>
-                      <h3 style={{ margin: '2px 0 0 0', fontSize: '16px', fontWeight: 700, color: 'var(--black)' }}>
-                        {phase.title}
-                      </h3>
-                    </div>
-                    <span className="sd-badge sd-badge-slate">{phase.duration}</span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {phase.tasks.map((taskText, idx) => {
-                      const taskKey = `${phase.id}-${idx}`;
-                      const isDone = Boolean(completedSteps[taskKey]);
-                      return (
-                        <label
-                          key={taskKey}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: '12px',
-                            padding: '12px 14px',
-                            borderRadius: '12px',
-                            border: `1px solid ${isDone ? 'var(--blue-border)' : 'var(--border)'}`,
-                            backgroundColor: isDone ? 'var(--blue-light)' : 'var(--off-white)',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isDone}
-                            onChange={() => toggleTask(taskKey)}
-                            style={{ marginTop: '3px', accentColor: 'var(--blue)', width: '16px', height: '16px' }}
-                          />
-                          <span
-                            style={{
-                              fontSize: '13px',
-                              lineHeight: 1.55,
-                              color: isDone ? 'var(--blue-dark)' : 'var(--dark-gray)',
-                              textDecoration: isDone ? 'line-through' : 'none',
-                              fontWeight: isDone ? 600 : 500,
-                            }}
-                          >
-                            {taskText}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
+        {quizResult && !showQuiz && (
+          <section
+            className="sd-card"
+            style={{
+              padding: '16px 20px',
+              border: '1px solid var(--blue-border)',
+              backgroundColor: 'var(--blue-light)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'var(--blue-dark)',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                CAREER DISCOVERY QUIZ COMPLETED
+              </span>
+              <p
+                style={{
+                  margin: '4px 0 0 0',
+                  fontSize: '13px',
+                  color: 'var(--dark-gray)',
+                  lineHeight: 1.5,
+                }}
+              >
+                {quizResult.summary}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowQuiz(true)}
+              className="btn btn-outline"
+              style={{ fontSize: '12px', backgroundColor: 'var(--white)' }}
+            >
+              Retake Quiz
+            </button>
+          </section>
+        )}
 
-            {/* Right Column: Skill Gap Breakdown */}
-            <aside className="sd-col-right" aria-label="Skill readiness analysis">
-              <section className="sd-card" style={{ padding: '22px' }}>
-                <h2 style={{ margin: '0 0 6px 0', fontSize: '15.5px', fontWeight: 700 }}>
-                  Skill Gap Analysis
-                </h2>
-                <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: 'var(--gray)', lineHeight: 1.55 }}>
-                  Compared against the {studentSkills.length} skill{studentSkills.length === 1 ? '' : 's'} on your student profile.
-                </p>
+        {showQuiz ? (
+          <CareerDiscoveryQuiz
+            userId={activeUser?.uid}
+            initialSkills={studentSkills}
+            onSuccess={handleQuizSuccess}
+          />
+        ) : (
+          <>
+            {/* Track Selector Pills */}
+            <section
+              aria-label="Target career tracks"
+              className="sd-card"
+              style={{
+                padding: '16px 20px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {Object.entries(ROADMAP_TRACKS).map(([key, item]) => {
+                  const isActive = selectedTrack === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedTrack(key)}
+                      className="sd-focusable"
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '10px',
+                        border: isActive ? '1px solid var(--blue)' : '1px solid var(--border)',
+                        backgroundColor: isActive ? 'var(--blue)' : 'var(--white)',
+                        color: isActive ? '#FFFFFF' : 'var(--dark-gray)',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {skillComparison.map((item) => (
+              <span className="sd-badge sd-badge-blue">
+                {completedCount} of {totalTasks} Milestones Done ({progressPercent}%)
+              </span>
+            </section>
+
+            {loading ? (
+              <SubPageGridSkeleton count={3} />
+            ) : (
+              <div className="sd-grid">
+                {/* Left Column: Track Overview & Phase Checklists */}
+                <div className="sd-col-left">
+                  <section className="sd-card" style={{ padding: '24px' }}>
                     <div
-                      key={item.name}
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '9px 12px',
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--off-white)',
-                        border: '1px solid var(--border)',
-                        fontSize: '12.5px',
-                        fontWeight: 600,
+                        gap: '12px',
+                        flexWrap: 'wrap',
                       }}
                     >
-                      <span style={{ color: 'var(--black)' }}>{item.name}</span>
-                      <span
+                      <div>
+                        <h2
+                          style={{
+                            margin: 0,
+                            fontSize: '18px',
+                            fontWeight: 800,
+                            color: 'var(--black)',
+                          }}
+                        >
+                          {track.label}
+                        </h2>
+                        <p
+                          style={{
+                            margin: '6px 0 0 0',
+                            fontSize: '13.5px',
+                            color: 'var(--gray)',
+                            lineHeight: 1.6,
+                          }}
+                        >
+                          {track.summary}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div style={{ marginTop: '18px' }}>
+                      <div
                         style={{
-                          padding: '2px 9px',
-                          borderRadius: '999px',
-                          fontSize: '11px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: '12px',
                           fontWeight: 700,
-                          backgroundColor: item.acquired ? '#ECFDF5' : 'var(--blue-light)',
-                          color: item.acquired ? '#047857' : 'var(--blue-dark)',
+                          marginBottom: '6px',
                         }}
                       >
-                        {item.acquired ? '✓ On Profile' : 'Recommended'}
-                      </span>
+                        <span style={{ color: 'var(--dark-gray)' }}>Roadmap Progress</span>
+                        <span style={{ color: 'var(--blue)' }}>{progressPercent}%</span>
+                      </div>
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '8px',
+                          borderRadius: '999px',
+                          backgroundColor: 'var(--blue-light)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${progressPercent}%`,
+                            height: '100%',
+                            borderRadius: '999px',
+                            backgroundColor: 'var(--blue)',
+                            transition: 'width 0.3s ease',
+                          }}
+                        />
+                      </div>
                     </div>
+                  </section>
+
+                  {track.phases.map((phase) => (
+                    <section key={phase.id} className="sd-card" style={{ padding: '22px' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: '12px',
+                          flexWrap: 'wrap',
+                          gap: '8px',
+                        }}
+                      >
+                        <div>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              color: 'var(--blue)',
+                              letterSpacing: '0.04em',
+                            }}
+                          >
+                            {phase.phase}
+                          </span>
+                          <h3
+                            style={{
+                              margin: '2px 0 0 0',
+                              fontSize: '16px',
+                              fontWeight: 700,
+                              color: 'var(--black)',
+                            }}
+                          >
+                            {phase.title}
+                          </h3>
+                        </div>
+                        <span className="sd-badge sd-badge-slate">{phase.duration}</span>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        {phase.tasks.map((taskText, idx) => {
+                          const taskKey = `${phase.id}-${idx}`;
+                          const isDone = Boolean(completedSteps[taskKey]);
+                          return (
+                            <label
+                              key={taskKey}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: '12px',
+                                padding: '12px 14px',
+                                borderRadius: '12px',
+                                border: `1px solid ${
+                                  isDone ? 'var(--blue-border)' : 'var(--border)'
+                                }`,
+                                backgroundColor: isDone ? 'var(--blue-light)' : 'var(--off-white)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isDone}
+                                onChange={() => toggleTask(taskKey)}
+                                style={{
+                                  marginTop: '3px',
+                                  accentColor: 'var(--blue)',
+                                  width: '16px',
+                                  height: '16px',
+                                }}
+                              />
+                              <span
+                                style={{
+                                  fontSize: '13px',
+                                  lineHeight: 1.55,
+                                  color: isDone ? 'var(--blue-dark)' : 'var(--dark-gray)',
+                                  textDecoration: isDone ? 'line-through' : 'none',
+                                  fontWeight: isDone ? 600 : 500,
+                                }}
+                              >
+                                {taskText}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </section>
                   ))}
                 </div>
 
-                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <Link
-                    to="/student/projects"
-                    className="btn btn-primary"
-                    style={{ width: '100%', textAlign: 'center' }}
-                  >
-                    Start a Practice Project
-                  </Link>
-                  <Link
-                    to="/student/discovery"
-                    className="btn btn-outline"
-                    style={{ width: '100%', textAlign: 'center' }}
-                  >
-                    Find Study Teammates
-                  </Link>
-                </div>
-              </section>
-            </aside>
-          </div>
+                {/* Right Column: Skill Gap Breakdown */}
+                <aside className="sd-col-right" aria-label="Skill readiness analysis">
+                  <section className="sd-card" style={{ padding: '22px' }}>
+                    <h2 style={{ margin: '0 0 6px 0', fontSize: '15.5px', fontWeight: 700 }}>
+                      Skill Gap Analysis
+                    </h2>
+                    <p
+                      style={{
+                        margin: '0 0 14px 0',
+                        fontSize: '12.5px',
+                        color: 'var(--gray)',
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      Compared against the {studentSkills.length} skill
+                      {studentSkills.length === 1 ? '' : 's'} on your student profile.
+                    </p>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {skillComparison.map((item) => (
+                        <div
+                          key={item.name}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: '9px 12px',
+                            borderRadius: '10px',
+                            backgroundColor: 'var(--off-white)',
+                            border: '1px solid var(--border)',
+                            fontSize: '12.5px',
+                            fontWeight: 600,
+                          }}
+                        >
+                          <span style={{ color: 'var(--black)' }}>{item.name}</span>
+                          <span
+                            style={{
+                              padding: '2px 9px',
+                              borderRadius: '999px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              backgroundColor: item.acquired ? '#ECFDF5' : 'var(--blue-light)',
+                              color: item.acquired ? '#047857' : 'var(--blue-dark)',
+                            }}
+                          >
+                            {item.acquired ? '✓ On Profile' : 'Recommended'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        paddingTop: '14px',
+                        borderTop: '1px solid #F1F5F9',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                      }}
+                    >
+                      <Link
+                        to="/student/projects"
+                        className="btn btn-primary"
+                        style={{ width: '100%', textAlign: 'center' }}
+                      >
+                        Start a Practice Project
+                      </Link>
+                      <Link
+                        to="/student/discovery"
+                        className="btn btn-outline"
+                        style={{ width: '100%', textAlign: 'center' }}
+                      >
+                        Find Study Teammates
+                      </Link>
+                    </div>
+                  </section>
+                </aside>
+              </div>
+            )}
+          </>
         )}
       </main>
 
