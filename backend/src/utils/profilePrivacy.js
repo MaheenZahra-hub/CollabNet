@@ -1,7 +1,7 @@
 /**
  * @file profilePrivacy.js
  * @description Server-side field classification, access control, and sanitization
- * for student profiles and teammate discovery.
+ * for student profiles, teammate discovery, and public portfolios.
  */
 
 export const VISIBILITY_LEVELS = Object.freeze(['public', 'edu_only', 'private']);
@@ -13,6 +13,8 @@ export const DEFAULT_PRIVACY_SETTINGS = Object.freeze({
   showCareerDetails: true,       // careerGoals, experience, projectsSummary, certifications, availability
   showSocialLinks: true,         // links.github, links.linkedin, links.portfolio
   showContactInfo: false,        // alternateEmail, phone (never primary institutional email)
+  portfolioPublic: false,        // Whether portfolio is publicly viewable via share link
+  portfolioShareEnabled: false,  // Whether share link access is actively enabled
 });
 
 const UNIVERSITY_EMAIL_REGEX = /\.(edu|edu\.pk|ac\.uk)$/i;
@@ -41,6 +43,24 @@ export const normalizePrivacySettings = (raw = {}, fallback = DEFAULT_PRIVACY_SE
         ? Boolean(source.discoverable)
         : Boolean(base.discoverable);
 
+  // Portfolio public flag & share link state
+  const portfolioPublic =
+    source.portfolioPublic !== undefined
+      ? Boolean(source.portfolioPublic)
+      : source.isPortfolioPublic !== undefined
+        ? Boolean(source.isPortfolioPublic)
+        : Boolean(base.portfolioPublic);
+
+  const rawShareEnabled =
+    source.portfolioShareEnabled !== undefined
+      ? Boolean(source.portfolioShareEnabled)
+      : source.shareEnabled !== undefined
+        ? Boolean(source.shareEnabled)
+        : Boolean(base.portfolioShareEnabled);
+
+  // Sharing requires portfolio to be public
+  const portfolioShareEnabled = portfolioPublic ? rawShareEnabled : false;
+
   return {
     profileVisibility: visibility,
     discoverable,
@@ -60,7 +80,20 @@ export const normalizePrivacySettings = (raw = {}, fallback = DEFAULT_PRIVACY_SE
       source.showContactInfo !== undefined
         ? Boolean(source.showContactInfo)
         : Boolean(base.showContactInfo),
+    portfolioPublic,
+    portfolioShareEnabled,
   };
+};
+
+/**
+ * Checks whether a portfolio can be viewed publicly via share/public view.
+ */
+export const canViewPublicPortfolio = (studentDoc, { requireShareLink = false } = {}) => {
+  if (!studentDoc) return false;
+  const privacy = normalizePrivacySettings(studentDoc.privacy);
+  if (!privacy.portfolioPublic) return false;
+  if (requireShareLink && !privacy.portfolioShareEnabled) return false;
+  return true;
 };
 
 /**
@@ -162,4 +195,61 @@ export const sanitizeStudentProfileForViewer = (studentDoc, requester = {}) => {
   }
 
   return sanitized;
+};
+
+/**
+ * Returns only permitted public fields for a shared/public portfolio view.
+ * Explicitly excludes email, phone, alternateEmail, and private/internal metadata.
+ */
+export const sanitizePortfolioForPublicViewer = (studentDoc, portfolioDoc = null, items = []) => {
+  if (!studentDoc) return null;
+
+  const privacy = normalizePrivacySettings(studentDoc.privacy);
+  const ownerUid = studentDoc.uid || studentDoc.id;
+  const fullName = studentDoc.fullName || studentDoc.name || 'Student';
+
+  const safeItems = Array.isArray(items)
+    ? items.map((item) => ({
+        id: item.id,
+        title: item.title || '',
+        category: item.category || 'Showcase',
+        description: item.description || '',
+        techStack: Array.isArray(item.techStack) ? item.techStack : [],
+        repoUrl: privacy.showSocialLinks ? item.repoUrl || '' : '',
+        liveUrl: privacy.showSocialLinks ? item.liveUrl || '' : '',
+      }))
+    : [];
+
+  return {
+    uid: ownerUid,
+    fullName,
+    photoUrl: studentDoc.photoUrl || '',
+    headline: studentDoc.headline || '',
+    bio: studentDoc.bio || '',
+    university: studentDoc.university || '',
+    degree: studentDoc.degree || '',
+    semester: privacy.showAcademicDetails ? studentDoc.semester || '' : '',
+    graduationYear: privacy.showAcademicDetails ? studentDoc.graduationYear ?? null : null,
+    skills: Array.isArray(studentDoc.skills) ? studentDoc.skills : [],
+    interests: Array.isArray(studentDoc.interests) ? studentDoc.interests : [],
+    links:
+      privacy.showSocialLinks && studentDoc.links && typeof studentDoc.links === 'object'
+        ? {
+            github: studentDoc.links.github || '',
+            linkedin: studentDoc.links.linkedin || '',
+            portfolio: studentDoc.links.portfolio || '',
+          }
+        : { github: '', linkedin: '', portfolio: '' },
+    portfolio: portfolioDoc
+      ? {
+          title: portfolioDoc.title || 'Student Portfolio',
+          summary: portfolioDoc.summary || '',
+          includedSections: portfolioDoc.includedSections || {},
+          sections: portfolioDoc.sections || {},
+        }
+      : null,
+    items: safeItems,
+    isPublic: privacy.portfolioPublic,
+    shareEnabled: privacy.portfolioShareEnabled,
+  };
 };

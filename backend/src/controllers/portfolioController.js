@@ -1,9 +1,10 @@
 /**
  * @file portfolioController.js
- * @description Controller handlers for generating grounded AI portfolio bio and
- * project description drafts without auto-saving or auto-publishing to Firestore.
+ * @description Controller handlers for AI portfolio drafts, public portfolio
+ * retrieval with visibility enforcement, and portfolio visibility settings.
  */
 
+import admin, { db } from '../config/firebaseAdmin.js';
 import { generateJSON } from '../services/geminiService.js';
 import {
   buildBioPrompt,
@@ -14,7 +15,17 @@ import {
   validateSchema,
   sanitizeText,
 } from '../utils/requestValidator.js';
-import { badRequest, externalServiceError } from '../utils/appError.js';
+import {
+  badRequest,
+  externalServiceError,
+  forbidden,
+  notFound,
+} from '../utils/appError.js';
+import {
+  canViewPublicPortfolio,
+  normalizePrivacySettings,
+  sanitizePortfolioForPublicViewer,
+} from '../utils/profilePrivacy.js';
 
 function normalizeStringArray(value, maxItems = 20, maxItemLen = 120) {
   if (!Array.isArray(value)) return [];
@@ -199,7 +210,102 @@ export const generateProjectDescriptionDraft = asyncHandler(async (req, res) => 
   });
 });
 
+/**
+ * GET /api/students/:id/portfolio-public
+ * Enforces portfolio visibility & share rules server-side and returns sanitized public data.
+ */
+export const getPublicPortfolioByUid = asyncHandler(async (req, res) => {
+  const targetUid = sanitizeText(String(req.params.id || '')).slice(0, 128);
+  if (!targetUid) {
+    throw badRequest('Invalid portfolio identifier.');
+  }
+
+  const studentSnap = await db.collection('students').doc(targetUid).get();
+  if (!studentSnap.exists) {
+    throw notFound('Portfolio not found or unavailable.');
+  }
+
+  const studentDoc = { id: studentSnap.id, ...studentSnap.data() };
+  const isOwner = Boolean(req.user?.uid && req.user.uid === targetUid);
+
+  // Owners can always inspect their own portfolio; non-owners require public & shareable state
+  if (!isOwner && !canViewPublicPortfolio(studentDoc, { requireShareLink: true })) {
+    throw notFound('This portfolio is private or sharing is currently disabled.');
+  }
+
+  const [portfolioSnap, itemsSnap] = await Promise.all([
+    db.collection('students').doc(targetUid).collection('portfolio').doc('main').get().catch(() => null),
+    db.collection('students').doc(targetUid).collection('portfolioItems').get().catch(() => null),
+  ]);
+
+  const portfolioDoc = portfolioSnap && portfolioSnap.exists ? portfolioSnap.data() : null;
+  const items = itemsSnap
+    ? itemsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    : [];
+
+  const sanitized = sanitizePortfolioForPublicViewer(studentDoc, portfolioDoc, items);
+
+  return res.status(200).json({
+    success: true,
+    data: sanitized,
+  });
+});
+
+/**
+ * PATCH /api/students/:id/portfolio-visibility
+ * Updates portfolioPublic and portfolioShareEnabled for the authenticated owner.
+ */
+export const updatePortfolioVisibility = asyncHandler(async (req, res) => {
+  const targetUid = sanitizeText(String(req.params.id || '')).slice(0, 128);
+  if (!targetUid) {
+    throw badRequest('Invalid student identifier.');
+  }
+
+  if (!req.user?.uid || req.user.uid !== targetUid) {
+    throw forbidden('You can only update visibility settings for your own portfolio.');
+  }
+
+  const studentRef = db.collection('students').doc(targetUid);
+  const studentSnap = await studentRef.get();
+  if (!studentSnap.exists) {
+    throw notFound('Student profile not found.');
+  }
+
+  const existingData = studentSnap.data() || {};
+  const mergedRaw = {
+    ...(existingData.privacy || {}),
+    portfolioPublic:
+      req.body?.portfolioPublic !== undefined
+        ? Boolean(req.body.portfolioPublic)
+        : existingData.privacy?.portfolioPublic,
+    portfolioShareEnabled:
+      req.body?.portfolioShareEnabled !== undefined
+        ? Boolean(req.body.portfolioShareEnabled)
+        : existingData.privacy?.portfolioShareEnabled,
+  };
+
+  const normalizedPrivacy = normalizePrivacySettings(mergedRaw);
+
+  await studentRef.set(
+    {
+      privacy: normalizedPrivacy,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      uid: targetUid,
+      privacy: normalizedPrivacy,
+    },
+  });
+});
+
 export default {
   generateBioDraft,
   generateProjectDescriptionDraft,
+  getPublicPortfolioByUid,
+  updatePortfolioVisibility,
 };
