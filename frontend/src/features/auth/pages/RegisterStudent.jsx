@@ -1,7 +1,10 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Spinner from "../../../components/ui/Spinner";
-import { registerStudent } from "../../../services/authService";
+import {
+  registerStudent,
+  sendVerificationEmail,
+} from "../../../services/authService";
 import { useAuth } from "../../../context/authContext";
 import {
   normalizeEmail,
@@ -275,8 +278,12 @@ export default function RegisterStudent() {
 
       await registerStudent(studentData);
       await login(studentData.email, studentData.password);
+      await sendVerificationEmail();
 
-      navigate("/student-onboarding");
+      navigate("/verify-email", {
+        replace: true,
+        state: { next: "/student-onboarding" },
+      });
     } catch (err) {
       const message =
         err?.response?.data?.message || err.message || "Registration failed";
@@ -361,7 +368,7 @@ export default function RegisterStudent() {
         </div>
 
         <div className="auth-footer">
-          © 2026 CollabNet. All rights reserved.
+          Â© 2026 CollabNet. All rights reserved.
         </div>
       </div>
 
@@ -369,7 +376,7 @@ export default function RegisterStudent() {
       <div className="auth-form-section">
         <div className="auth-form-container">
           <Link className="auth-back-link" to="/auth">
-            ← Back to account options
+            â† Back to account options
           </Link>
 
           <div className="auth-heading">
@@ -546,7 +553,7 @@ export default function RegisterStudent() {
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  👁
+                  ðŸ‘
                 </button>
               </div>
 
@@ -631,7 +638,7 @@ export default function RegisterStudent() {
                             gap: "6px",
                           }}
                         >
-                          <span>{passed ? "✓" : "○"}</span>
+                          <span>{passed ? "âœ“" : "â—‹"}</span>
                           {criterion.label}
                         </small>
                       );
@@ -674,7 +681,7 @@ export default function RegisterStudent() {
                       : "Show confirm password"
                   }
                 >
-                  👁
+                  ðŸ‘
                 </button>
               </div>
 
@@ -694,7 +701,7 @@ export default function RegisterStudent() {
                   }}
                   role="status"
                 >
-                  ✓ Passwords match
+                  âœ“ Passwords match
                 </small>
               ) : (
                 <small className="form-hint">

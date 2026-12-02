@@ -3,25 +3,28 @@
  * @description Unified role-based registration and onboarding wizard for Student and Organization accounts.
  */
 
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import Spinner from '../../../components/ui/Spinner';
-import RoleToggle from '../components/RoleToggle';
-import SkillTagInput from '../../student/components/SkillTagInput';
-import { useAuth } from '../../../context/authContext';
-import { useNotification } from '../../../context/notificationContext';
-import { auth } from '../../../config/firebase';
-import { registerStudent } from '../../../services/authService';
-import { saveStudentOnboarding } from '../../../services/studentService';
+import { useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import Spinner from "../../../components/ui/Spinner";
+import RoleToggle from "../components/RoleToggle";
+import SkillTagInput from "../../student/components/SkillTagInput";
+import { useAuth } from "../../../context/authContext";
+import { useNotification } from "../../../context/notificationContext";
+import { auth } from "../../../config/firebase";
+import {
+  registerStudent,
+  sendVerificationEmail,
+} from "../../../services/authService";
+import { saveStudentOnboarding } from "../../../services/studentService";
 import {
   registerOrganizationAccount,
   saveOrganizationProfile,
-} from '../../../services/orgService';
+} from "../../../services/orgService";
 import {
   DEGREE_OPTIONS,
   SEMESTER_OPTIONS,
   UNIVERSITY_OPTIONS,
-} from '../../../utils/constants';
+} from "../../../utils/constants";
 import {
   getPasswordStrength,
   normalizeEmail,
@@ -37,15 +40,15 @@ import {
   validateRegistrationPassword,
   validateRequiredText,
   validateSkillsList,
-} from '../../../utils/formValidation';
+} from "../../../utils/formValidation";
 
 const ORG_CATEGORIES = [
-  'Tech Club',
-  'Academic Society',
-  'Cultural Society',
-  'Sports Club',
-  'NGO / Social Initiative',
-  'Student Startup',
+  "Tech Club",
+  "Academic Society",
+  "Cultural Society",
+  "Sports Club",
+  "NGO / Social Initiative",
+  "Student Startup",
 ];
 
 export default function Register() {
@@ -55,49 +58,51 @@ export default function Register() {
   const { showNotification } = useNotification();
 
   // Pre-select role if passed via query string (?role=student or ?role=organization)
-  const initialRole = ['student', 'organization'].includes(searchParams.get('role'))
-    ? searchParams.get('role')
-    : 'student';
+  const initialRole = ["student", "organization"].includes(
+    searchParams.get("role"),
+  )
+    ? searchParams.get("role")
+    : "student";
 
   const [step, setStep] = useState(1); // 1: Credentials + Role Selection, 2: Role-Specific Onboarding
   const [role, setRole] = useState(initialRole);
   const [saving, setSaving] = useState(false);
-  const [savingMessage, setSavingMessage] = useState('');
-  const [formError, setFormError] = useState('');
+  const [savingMessage, setSavingMessage] = useState("");
+  const [formError, setFormError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
 
   // Step 1: Base credentials
   const [credentials, setCredentials] = useState({
-    email: '',
-    password: '',
-    confirmPassword: '',
+    email: "",
+    password: "",
+    confirmPassword: "",
     termsAccepted: false,
   });
 
   // Step 2A: Student profile fields
   const [studentForm, setStudentForm] = useState({
-    fullName: '',
-    university: '',
-    customUniversity: '',
-    degree: '',
-    customDegree: '',
-    semester: '',
+    fullName: "",
+    university: "",
+    customUniversity: "",
+    degree: "",
+    customDegree: "",
+    semester: "",
     graduationYear: new Date().getFullYear() + 1,
     skills: [],
-    bio: '',
+    bio: "",
   });
 
   // Step 2B: Organization profile fields
   const [orgForm, setOrgForm] = useState({
-    organizationName: '',
-    category: '',
-    university: '',
-    website: '',
-    contactPersonName: '',
-    contactPersonRole: '',
-    city: '',
-    country: '',
-    about: '',
+    organizationName: "",
+    category: "",
+    university: "",
+    website: "",
+    contactPersonName: "",
+    contactPersonRole: "",
+    city: "",
+    country: "",
+    about: "",
   });
 
   const passwordStrength = getPasswordStrength(credentials.password);
@@ -105,25 +110,25 @@ export default function Register() {
   // Validate Step 1 (Base credentials & role)
   const validateStepOne = () => {
     const errors = {};
-    errors.role = ['student', 'organization'].includes(role)
-      ? ''
-      : 'Please select an account type.';
+    errors.role = ["student", "organization"].includes(role)
+      ? ""
+      : "Please select an account type.";
 
     errors.email =
-      role === 'student'
+      role === "student"
         ? validateInstitutionEmail(credentials.email)
         : validateEmail(credentials.email);
 
     errors.password = validateRegistrationPassword(credentials.password);
     errors.confirmPassword = !credentials.confirmPassword
-      ? 'Please confirm your password.'
+      ? "Please confirm your password."
       : credentials.confirmPassword === credentials.password
-      ? ''
-      : 'Passwords do not match.';
+        ? ""
+        : "Passwords do not match.";
 
     errors.termsAccepted = credentials.termsAccepted
-      ? ''
-      : 'You must accept the Terms of Service and Privacy Policy.';
+      ? ""
+      : "You must accept the Terms of Service and Privacy Policy.";
 
     return errors;
   };
@@ -132,37 +137,79 @@ export default function Register() {
   const validateStepTwo = () => {
     const errors = {};
 
-    if (role === 'student') {
+    if (role === "student") {
       const resolvedUni =
-        studentForm.university === 'Other'
+        studentForm.university === "Other"
           ? studentForm.customUniversity
           : studentForm.university;
       const resolvedDegree =
-        studentForm.degree === 'Other'
+        studentForm.degree === "Other"
           ? studentForm.customDegree
           : studentForm.degree;
 
       errors.fullName = validatePersonName(studentForm.fullName);
-      errors.university = validateRequiredText(resolvedUni, 'University / College', 2, 120);
-      errors.degree = validateRequiredText(resolvedDegree, 'Degree / Program', 2, 100);
-      errors.semester = validateRequiredText(studentForm.semester, 'Current Semester', 2, 60);
-      errors.graduationYear = validateGraduationYear(studentForm.graduationYear);
+      errors.university = validateRequiredText(
+        resolvedUni,
+        "University / College",
+        2,
+        120,
+      );
+      errors.degree = validateRequiredText(
+        resolvedDegree,
+        "Degree / Program",
+        2,
+        100,
+      );
+      errors.semester = validateRequiredText(
+        studentForm.semester,
+        "Current Semester",
+        2,
+        60,
+      );
+      errors.graduationYear = validateGraduationYear(
+        studentForm.graduationYear,
+      );
       errors.skills = validateSkillsList(studentForm.skills);
       if (studentForm.bio.trim().length > 250) {
-        errors.bio = 'Bio must be 250 characters or fewer.';
+        errors.bio = "Bio must be 250 characters or fewer.";
       }
     } else {
-      errors.organizationName = validateOrganizationName(orgForm.organizationName);
+      errors.organizationName = validateOrganizationName(
+        orgForm.organizationName,
+      );
       errors.category = ORG_CATEGORIES.includes(orgForm.category)
-        ? ''
-        : 'Please select an organization category.';
-      errors.university = validateRequiredText(orgForm.university, 'University / Operational Base', 2, 120);
-      errors.website = validateHttpUrl(normalizeUrl(orgForm.website), 'Official Website');
-      errors.contactPersonName = validateRequiredText(orgForm.contactPersonName, 'Point of Contact Name', 2, 100);
-      errors.contactPersonRole = validateRequiredText(orgForm.contactPersonRole, 'Representative Role', 2, 100);
-      errors.city = validateOptionalText(orgForm.city, 'City', 100);
-      errors.country = validateOptionalText(orgForm.country, 'Country', 100);
-      errors.about = validateRequiredText(orgForm.about, 'Mission / Overview', 10, 2000);
+        ? ""
+        : "Please select an organization category.";
+      errors.university = validateRequiredText(
+        orgForm.university,
+        "University / Operational Base",
+        2,
+        120,
+      );
+      errors.website = validateHttpUrl(
+        normalizeUrl(orgForm.website),
+        "Official Website",
+      );
+      errors.contactPersonName = validateRequiredText(
+        orgForm.contactPersonName,
+        "Point of Contact Name",
+        2,
+        100,
+      );
+      errors.contactPersonRole = validateRequiredText(
+        orgForm.contactPersonRole,
+        "Representative Role",
+        2,
+        100,
+      );
+      errors.city = validateOptionalText(orgForm.city, "City", 100);
+      errors.country = validateOptionalText(orgForm.country, "Country", 100);
+      errors.about = validateRequiredText(
+        orgForm.about,
+        "Mission / Overview",
+        10,
+        2000,
+      );
     }
 
     return errors;
@@ -171,12 +218,12 @@ export default function Register() {
   const handleRoleSwitch = (nextRole) => {
     setRole(nextRole);
     setFieldErrors({});
-    setFormError('');
+    setFormError("");
   };
 
   const handleNextStep = (e) => {
     e.preventDefault();
-    setFormError('');
+    setFormError("");
     const errors = validateStepOne();
     setFieldErrors(errors);
 
@@ -191,7 +238,7 @@ export default function Register() {
     e.preventDefault();
     if (saving) return;
 
-    setFormError('');
+    setFormError("");
     const errors = validateStepTwo();
     setFieldErrors(errors);
 
@@ -203,18 +250,18 @@ export default function Register() {
     setSaving(true);
 
     try {
-      if (role === 'student') {
+      if (role === "student") {
         const resolvedUniversity =
-          studentForm.university === 'Other'
+          studentForm.university === "Other"
             ? normalizeText(studentForm.customUniversity)
             : normalizeText(studentForm.university);
         const resolvedDegree =
-          studentForm.degree === 'Other'
+          studentForm.degree === "Other"
             ? normalizeText(studentForm.customDegree)
             : normalizeText(studentForm.degree);
         const cleanName = normalizeText(studentForm.fullName);
 
-        setSavingMessage('Creating student account...');
+        setSavingMessage("Creating student account...");
         await registerStudent({
           name: cleanName,
           email: cleanEmail,
@@ -227,13 +274,13 @@ export default function Register() {
           bio: studentForm.bio.trim(),
         });
 
-        setSavingMessage('Signing in...');
+        setSavingMessage("Signing in...");
         await login(cleanEmail, credentials.password);
         await refreshUserClaims();
 
         const uid = auth.currentUser?.uid;
         if (uid) {
-          setSavingMessage('Saving student profile...');
+          setSavingMessage("Saving student profile...");
           await saveStudentOnboarding(uid, {
             fullName: cleanName,
             university: resolvedUniversity,
@@ -245,22 +292,28 @@ export default function Register() {
           });
         }
 
-        showNotification('Welcome to CollabNet! Your student profile is ready.', 'success');
-        navigate('/student/dashboard', { replace: true });
+        setSavingMessage("Sending verification email...");
+        await sendVerificationEmail();
+
+        showNotification(
+          "Your student profile is ready. Please verify your email to continue.",
+          "success",
+        );
+        navigate("/verify-email", { replace: true });
       } else {
-        setSavingMessage('Creating organization account...');
+        setSavingMessage("Creating organization account...");
         await registerOrganizationAccount({
           email: cleanEmail,
           password: credentials.password,
         });
 
-        setSavingMessage('Signing in...');
+        setSavingMessage("Signing in...");
         const assignedRole = await login(cleanEmail, credentials.password);
-        if (assignedRole !== 'organization') {
+        if (assignedRole !== "organization") {
           await refreshUserClaims();
         }
 
-        setSavingMessage('Saving organization profile...');
+        setSavingMessage("Saving organization profile...");
         const response = await saveOrganizationProfile({
           organizationName: normalizeText(orgForm.organizationName),
           category: orgForm.category,
@@ -275,22 +328,29 @@ export default function Register() {
         });
 
         if (!response?.success) {
-          throw new Error(response?.error || 'Unable to save organization profile.');
+          throw new Error(
+            response?.error || "Unable to save organization profile.",
+          );
         }
 
-        showNotification('Organization profile created successfully.', 'success');
-        navigate('/org/dashboard', { replace: true });
+        setSavingMessage("Sending verification email...");
+        await sendVerificationEmail();
+
+        showNotification(
+          "Your organization profile is ready. Please verify your email to continue.",
+          "success",
+        );
+        navigate("/verify-email", { replace: true });
       }
     } catch (err) {
-      const message =
-        err?.validationErrors?.length
-          ? err.validationErrors.join(' ')
-          : err?.message || 'Registration failed. Please try again.';
+      const message = err?.validationErrors?.length
+        ? err.validationErrors.join(" ")
+        : err?.message || "Registration failed. Please try again.";
       setFormError(message);
-      showNotification(message, 'error');
+      showNotification(message, "error");
     } finally {
       setSaving(false);
-      setSavingMessage('');
+      setSavingMessage("");
     }
   };
 
@@ -308,13 +368,13 @@ export default function Register() {
         <div className="auth-intro-content">
           <span className="section-label">
             {step === 1
-              ? 'STEP 1 OF 2 · ACCOUNT SETUP'
-              : role === 'student'
-              ? 'STEP 2 OF 2 · STUDENT PROFILE'
-              : 'STEP 2 OF 2 · ORGANIZATION PROFILE'}
+              ? "STEP 1 OF 2 · ACCOUNT SETUP"
+              : role === "student"
+                ? "STEP 2 OF 2 · STUDENT PROFILE"
+                : "STEP 2 OF 2 · ORGANIZATION PROFILE"}
           </span>
           <h1>
-            {role === 'student' ? (
+            {role === "student" ? (
               <>
                 Connect with your <span>campus builders.</span>
               </>
@@ -325,18 +385,20 @@ export default function Register() {
             )}
           </h1>
           <p>
-            {role === 'student'
-              ? 'Set up your academic profile and technical skills so AI matchmaking can pair you with the right teams.'
-              : 'Create a verified organizational hub to publish events, hackathons, and student opportunities.'}
+            {role === "student"
+              ? "Set up your academic profile and technical skills so AI matchmaking can pair you with the right teams."
+              : "Create a verified organizational hub to publish events, hackathons, and student opportunities."}
           </p>
         </div>
 
-        <div className="auth-footer">© 2026 CollabNet. All rights reserved.</div>
+        <div className="auth-footer">
+          © 2026 CollabNet. All rights reserved.
+        </div>
       </div>
 
       {/* Right form panel */}
       <div className="auth-form-section">
-        <div className="auth-form-container" style={{ maxWidth: '640px' }}>
+        <div className="auth-form-container" style={{ maxWidth: "640px" }}>
           {step === 1 ? (
             <Link className="auth-back-link" to="/auth">
               ← Back to account options
@@ -348,9 +410,14 @@ export default function Register() {
               onClick={() => {
                 setStep(1);
                 setFieldErrors({});
-                setFormError('');
+                setFormError("");
               }}
-              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                cursor: "pointer",
+              }}
             >
               ← Back to account credentials
             </button>
@@ -359,20 +426,24 @@ export default function Register() {
           <div className="auth-heading">
             <h2>
               {step === 1
-                ? 'Create your CollabNet account'
-                : role === 'student'
-                ? 'Complete your student profile'
-                : 'Complete your organization profile'}
+                ? "Create your CollabNet account"
+                : role === "student"
+                  ? "Complete your student profile"
+                  : "Complete your organization profile"}
             </h2>
             <p>
               {step === 1
-                ? 'Choose your account type and enter your login credentials.'
-                : 'Fill in your profile details to unlock your workspace dashboard.'}
+                ? "Choose your account type and enter your login credentials."
+                : "Fill in your profile details to unlock your workspace dashboard."}
             </p>
           </div>
 
           {formError && (
-            <div className="form-error" role="alert" style={{ marginBottom: '16px' }}>
+            <div
+              className="form-error"
+              role="alert"
+              style={{ marginBottom: "16px" }}
+            >
               {formError}
             </div>
           )}
@@ -382,30 +453,41 @@ export default function Register() {
               <div className="form-group">
                 <label>Account Type</label>
                 <RoleToggle value={role} onChange={handleRoleSwitch} />
-                {fieldErrors.role && <small className="field-error">{fieldErrors.role}</small>}
+                {fieldErrors.role && (
+                  <small className="field-error">{fieldErrors.role}</small>
+                )}
               </div>
 
               <div className="form-group">
                 <label htmlFor="reg-email">
-                  {role === 'student' ? 'University Email' : 'Official Contact Email'}
+                  {role === "student"
+                    ? "University Email"
+                    : "Official Contact Email"}
                 </label>
                 <input
                   id="reg-email"
                   type="email"
-                  placeholder={role === 'student' ? 'name@university.edu' : 'contact@organization.org'}
+                  placeholder={
+                    role === "student"
+                      ? "name@university.edu"
+                      : "contact@organization.org"
+                  }
                   value={credentials.email}
                   onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, email: e.target.value }))
+                    setCredentials((prev) => ({
+                      ...prev,
+                      email: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.email ? 'field-invalid' : ''}
+                  className={fieldErrors.email ? "field-invalid" : ""}
                 />
                 {fieldErrors.email ? (
                   <small className="field-error">{fieldErrors.email}</small>
                 ) : (
                   <small className="form-hint">
-                    {role === 'student'
-                      ? 'Use your official institutional email address.'
-                      : 'This email will be used to sign in and manage your organization.'}
+                    {role === "student"
+                      ? "Use your official institutional email address."
+                      : "This email will be used to sign in and manage your organization."}
                   </small>
                 )}
               </div>
@@ -418,9 +500,12 @@ export default function Register() {
                   placeholder="At least 8 characters, 1 number & 1 special character"
                   value={credentials.password}
                   onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, password: e.target.value }))
+                    setCredentials((prev) => ({
+                      ...prev,
+                      password: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.password ? 'field-invalid' : ''}
+                  className={fieldErrors.password ? "field-invalid" : ""}
                 />
                 {credentials.password && (
                   <small className="form-hint">
@@ -440,12 +525,17 @@ export default function Register() {
                   placeholder="Re-enter your password"
                   value={credentials.confirmPassword}
                   onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, confirmPassword: e.target.value }))
+                    setCredentials((prev) => ({
+                      ...prev,
+                      confirmPassword: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.confirmPassword ? 'field-invalid' : ''}
+                  className={fieldErrors.confirmPassword ? "field-invalid" : ""}
                 />
                 {fieldErrors.confirmPassword && (
-                  <small className="field-error">{fieldErrors.confirmPassword}</small>
+                  <small className="field-error">
+                    {fieldErrors.confirmPassword}
+                  </small>
                 )}
               </div>
 
@@ -455,7 +545,10 @@ export default function Register() {
                   type="checkbox"
                   checked={credentials.termsAccepted}
                   onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, termsAccepted: e.target.checked }))
+                    setCredentials((prev) => ({
+                      ...prev,
+                      termsAccepted: e.target.checked,
+                    }))
                   }
                 />
                 <label htmlFor="reg-terms">
@@ -463,14 +556,17 @@ export default function Register() {
                 </label>
               </div>
               {fieldErrors.termsAccepted && (
-                <small className="field-error">{fieldErrors.termsAccepted}</small>
+                <small className="field-error">
+                  {fieldErrors.termsAccepted}
+                </small>
               )}
 
               <button type="submit" className="btn btn-primary auth-submit">
-                Continue to {role === 'student' ? 'Student' : 'Organization'} Profile →
+                Continue to {role === "student" ? "Student" : "Organization"}{" "}
+                Profile →
               </button>
             </form>
-          ) : role === 'student' ? (
+          ) : role === "student" ? (
             /* STEP 2A: STUDENT ONBOARDING FORM */
             <form className="auth-form" onSubmit={handleFinalSubmit} noValidate>
               <div className="form-group">
@@ -481,9 +577,12 @@ export default function Register() {
                   placeholder="e.g. Maheen Zahra"
                   value={studentForm.fullName}
                   onChange={(e) =>
-                    setStudentForm((prev) => ({ ...prev, fullName: e.target.value }))
+                    setStudentForm((prev) => ({
+                      ...prev,
+                      fullName: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.fullName ? 'field-invalid' : ''}
+                  className={fieldErrors.fullName ? "field-invalid" : ""}
                 />
                 {fieldErrors.fullName && (
                   <small className="field-error">{fieldErrors.fullName}</small>
@@ -496,9 +595,12 @@ export default function Register() {
                   id="st-university"
                   value={studentForm.university}
                   onChange={(e) =>
-                    setStudentForm((prev) => ({ ...prev, university: e.target.value }))
+                    setStudentForm((prev) => ({
+                      ...prev,
+                      university: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.university ? 'field-invalid' : ''}
+                  className={fieldErrors.university ? "field-invalid" : ""}
                 >
                   <option value="">Select university</option>
                   {UNIVERSITY_OPTIONS.map((uni) => (
@@ -507,32 +609,46 @@ export default function Register() {
                     </option>
                   ))}
                 </select>
-                {studentForm.university === 'Other' && (
+                {studentForm.university === "Other" && (
                   <input
                     type="text"
                     placeholder="Enter university name"
                     value={studentForm.customUniversity}
                     onChange={(e) =>
-                      setStudentForm((prev) => ({ ...prev, customUniversity: e.target.value }))
+                      setStudentForm((prev) => ({
+                        ...prev,
+                        customUniversity: e.target.value,
+                      }))
                     }
-                    style={{ marginTop: '8px' }}
+                    style={{ marginTop: "8px" }}
                   />
                 )}
                 {fieldErrors.university && (
-                  <small className="field-error">{fieldErrors.university}</small>
+                  <small className="field-error">
+                    {fieldErrors.university}
+                  </small>
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "14px",
+                }}
+              >
                 <div className="form-group">
                   <label htmlFor="st-degree">Degree / Major *</label>
                   <select
                     id="st-degree"
                     value={studentForm.degree}
                     onChange={(e) =>
-                      setStudentForm((prev) => ({ ...prev, degree: e.target.value }))
+                      setStudentForm((prev) => ({
+                        ...prev,
+                        degree: e.target.value,
+                      }))
                     }
-                    className={fieldErrors.degree ? 'field-invalid' : ''}
+                    className={fieldErrors.degree ? "field-invalid" : ""}
                   >
                     <option value="">Select degree</option>
                     {DEGREE_OPTIONS.map((deg) => (
@@ -541,15 +657,18 @@ export default function Register() {
                       </option>
                     ))}
                   </select>
-                  {studentForm.degree === 'Other' && (
+                  {studentForm.degree === "Other" && (
                     <input
                       type="text"
                       placeholder="e.g. BSCS"
                       value={studentForm.customDegree}
                       onChange={(e) =>
-                        setStudentForm((prev) => ({ ...prev, customDegree: e.target.value }))
+                        setStudentForm((prev) => ({
+                          ...prev,
+                          customDegree: e.target.value,
+                        }))
                       }
-                      style={{ marginTop: '8px' }}
+                      style={{ marginTop: "8px" }}
                     />
                   )}
                   {fieldErrors.degree && (
@@ -563,9 +682,12 @@ export default function Register() {
                     id="st-semester"
                     value={studentForm.semester}
                     onChange={(e) =>
-                      setStudentForm((prev) => ({ ...prev, semester: e.target.value }))
+                      setStudentForm((prev) => ({
+                        ...prev,
+                        semester: e.target.value,
+                      }))
                     }
-                    className={fieldErrors.semester ? 'field-invalid' : ''}
+                    className={fieldErrors.semester ? "field-invalid" : ""}
                   >
                     <option value="">Select semester</option>
                     {SEMESTER_OPTIONS.map((sem) => (
@@ -575,7 +697,9 @@ export default function Register() {
                     ))}
                   </select>
                   {fieldErrors.semester && (
-                    <small className="field-error">{fieldErrors.semester}</small>
+                    <small className="field-error">
+                      {fieldErrors.semester}
+                    </small>
                   )}
                 </div>
               </div>
@@ -587,12 +711,17 @@ export default function Register() {
                   type="number"
                   value={studentForm.graduationYear}
                   onChange={(e) =>
-                    setStudentForm((prev) => ({ ...prev, graduationYear: e.target.value }))
+                    setStudentForm((prev) => ({
+                      ...prev,
+                      graduationYear: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.graduationYear ? 'field-invalid' : ''}
+                  className={fieldErrors.graduationYear ? "field-invalid" : ""}
                 />
                 {fieldErrors.graduationYear && (
-                  <small className="field-error">{fieldErrors.graduationYear}</small>
+                  <small className="field-error">
+                    {fieldErrors.graduationYear}
+                  </small>
                 )}
               </div>
 
@@ -616,12 +745,26 @@ export default function Register() {
                     setStudentForm((prev) => ({ ...prev, bio: e.target.value }))
                   }
                 />
-                {fieldErrors.bio && <small className="field-error">{fieldErrors.bio}</small>}
+                {fieldErrors.bio && (
+                  <small className="field-error">{fieldErrors.bio}</small>
+                )}
               </div>
 
-              <button type="submit" className="btn btn-primary auth-submit" disabled={saving}>
-                {saving && <Spinner size="small" inline label={savingMessage || 'Saving'} />}
-                {saving ? savingMessage : 'Create Student Account & Open Dashboard'}
+              <button
+                type="submit"
+                className="btn btn-primary auth-submit"
+                disabled={saving}
+              >
+                {saving && (
+                  <Spinner
+                    size="small"
+                    inline
+                    label={savingMessage || "Saving"}
+                  />
+                )}
+                {saving
+                  ? savingMessage
+                  : "Create Student Account & Open Dashboard"}
               </button>
             </form>
           ) : (
@@ -635,25 +778,41 @@ export default function Register() {
                   placeholder="e.g. ACM Student Chapter"
                   value={orgForm.organizationName}
                   onChange={(e) =>
-                    setOrgForm((prev) => ({ ...prev, organizationName: e.target.value }))
+                    setOrgForm((prev) => ({
+                      ...prev,
+                      organizationName: e.target.value,
+                    }))
                   }
-                  className={fieldErrors.organizationName ? 'field-invalid' : ''}
+                  className={
+                    fieldErrors.organizationName ? "field-invalid" : ""
+                  }
                 />
                 {fieldErrors.organizationName && (
-                  <small className="field-error">{fieldErrors.organizationName}</small>
+                  <small className="field-error">
+                    {fieldErrors.organizationName}
+                  </small>
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "14px",
+                }}
+              >
                 <div className="form-group">
                   <label htmlFor="org-category">Organization Category *</label>
                   <select
                     id="org-category"
                     value={orgForm.category}
                     onChange={(e) =>
-                      setOrgForm((prev) => ({ ...prev, category: e.target.value }))
+                      setOrgForm((prev) => ({
+                        ...prev,
+                        category: e.target.value,
+                      }))
                     }
-                    className={fieldErrors.category ? 'field-invalid' : ''}
+                    className={fieldErrors.category ? "field-invalid" : ""}
                   >
                     <option value="">Select category</option>
                     {ORG_CATEGORIES.map((cat) => (
@@ -663,29 +822,44 @@ export default function Register() {
                     ))}
                   </select>
                   {fieldErrors.category && (
-                    <small className="field-error">{fieldErrors.category}</small>
+                    <small className="field-error">
+                      {fieldErrors.category}
+                    </small>
                   )}
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="org-university">University / Affiliation *</label>
+                  <label htmlFor="org-university">
+                    University / Affiliation *
+                  </label>
                   <input
                     id="org-university"
                     type="text"
                     placeholder="e.g. Kinnaird College for Women"
                     value={orgForm.university}
                     onChange={(e) =>
-                      setOrgForm((prev) => ({ ...prev, university: e.target.value }))
+                      setOrgForm((prev) => ({
+                        ...prev,
+                        university: e.target.value,
+                      }))
                     }
-                    className={fieldErrors.university ? 'field-invalid' : ''}
+                    className={fieldErrors.university ? "field-invalid" : ""}
                   />
                   {fieldErrors.university && (
-                    <small className="field-error">{fieldErrors.university}</small>
+                    <small className="field-error">
+                      {fieldErrors.university}
+                    </small>
                   )}
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "14px",
+                }}
+              >
                 <div className="form-group">
                   <label htmlFor="org-poc-name">Point of Contact Name *</label>
                   <input
@@ -694,12 +868,19 @@ export default function Register() {
                     placeholder="Representative full name"
                     value={orgForm.contactPersonName}
                     onChange={(e) =>
-                      setOrgForm((prev) => ({ ...prev, contactPersonName: e.target.value }))
+                      setOrgForm((prev) => ({
+                        ...prev,
+                        contactPersonName: e.target.value,
+                      }))
                     }
-                    className={fieldErrors.contactPersonName ? 'field-invalid' : ''}
+                    className={
+                      fieldErrors.contactPersonName ? "field-invalid" : ""
+                    }
                   />
                   {fieldErrors.contactPersonName && (
-                    <small className="field-error">{fieldErrors.contactPersonName}</small>
+                    <small className="field-error">
+                      {fieldErrors.contactPersonName}
+                    </small>
                   )}
                 </div>
 
@@ -711,17 +892,30 @@ export default function Register() {
                     placeholder="e.g. President / Operations Lead"
                     value={orgForm.contactPersonRole}
                     onChange={(e) =>
-                      setOrgForm((prev) => ({ ...prev, contactPersonRole: e.target.value }))
+                      setOrgForm((prev) => ({
+                        ...prev,
+                        contactPersonRole: e.target.value,
+                      }))
                     }
-                    className={fieldErrors.contactPersonRole ? 'field-invalid' : ''}
+                    className={
+                      fieldErrors.contactPersonRole ? "field-invalid" : ""
+                    }
                   />
                   {fieldErrors.contactPersonRole && (
-                    <small className="field-error">{fieldErrors.contactPersonRole}</small>
+                    <small className="field-error">
+                      {fieldErrors.contactPersonRole}
+                    </small>
                   )}
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "14px",
+                }}
+              >
                 <div className="form-group">
                   <label htmlFor="org-city">City (Optional)</label>
                   <input
@@ -743,14 +937,19 @@ export default function Register() {
                     placeholder="e.g. Pakistan"
                     value={orgForm.country}
                     onChange={(e) =>
-                      setOrgForm((prev) => ({ ...prev, country: e.target.value }))
+                      setOrgForm((prev) => ({
+                        ...prev,
+                        country: e.target.value,
+                      }))
                     }
                   />
                 </div>
               </div>
 
               <div className="form-group">
-                <label htmlFor="org-website">Official Website / Verification Link (Optional)</label>
+                <label htmlFor="org-website">
+                  Official Website / Verification Link (Optional)
+                </label>
                 <input
                   id="org-website"
                   type="url"
@@ -759,7 +958,7 @@ export default function Register() {
                   onChange={(e) =>
                     setOrgForm((prev) => ({ ...prev, website: e.target.value }))
                   }
-                  className={fieldErrors.website ? 'field-invalid' : ''}
+                  className={fieldErrors.website ? "field-invalid" : ""}
                 />
                 {fieldErrors.website && (
                   <small className="field-error">{fieldErrors.website}</small>
@@ -767,7 +966,9 @@ export default function Register() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="org-about">Overview / Mission Statement *</label>
+                <label htmlFor="org-about">
+                  Overview / Mission Statement *
+                </label>
                 <textarea
                   id="org-about"
                   rows={4}
@@ -777,14 +978,28 @@ export default function Register() {
                   onChange={(e) =>
                     setOrgForm((prev) => ({ ...prev, about: e.target.value }))
                   }
-                  className={fieldErrors.about ? 'field-invalid' : ''}
+                  className={fieldErrors.about ? "field-invalid" : ""}
                 />
-                {fieldErrors.about && <small className="field-error">{fieldErrors.about}</small>}
+                {fieldErrors.about && (
+                  <small className="field-error">{fieldErrors.about}</small>
+                )}
               </div>
 
-              <button type="submit" className="btn btn-primary auth-submit" disabled={saving}>
-                {saving && <Spinner size="small" inline label={savingMessage || 'Saving'} />}
-                {saving ? savingMessage : 'Create Organization & Open Dashboard'}
+              <button
+                type="submit"
+                className="btn btn-primary auth-submit"
+                disabled={saving}
+              >
+                {saving && (
+                  <Spinner
+                    size="small"
+                    inline
+                    label={savingMessage || "Saving"}
+                  />
+                )}
+                {saving
+                  ? savingMessage
+                  : "Create Organization & Open Dashboard"}
               </button>
             </form>
           )}

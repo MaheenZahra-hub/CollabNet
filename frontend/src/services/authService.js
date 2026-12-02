@@ -1,7 +1,7 @@
-
 /**
  * Authentication Service
- * Handles user registration, sign in, logout, and token persistence.
+ * Handles user registration, sign in, email verification,
+ * logout, and token persistence.
  */
 
 import {
@@ -11,15 +11,19 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   sendPasswordResetEmail,
-} from 'firebase/auth';
-import { auth } from '../config/firebase.js';
+  sendEmailVerification,
+  reload,
+} from "firebase/auth";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL
-  || import.meta.env.VITE_API_BASE_URL
-  || 'http://localhost:5000/api';
+import { auth } from "../config/firebase.js";
 
-const TOKEN_STORAGE_KEY = 'token';
-const PERSISTENCE_STORAGE_KEY = 'authPersistence';
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:5000/api";
+
+const TOKEN_STORAGE_KEY = "token";
+const PERSISTENCE_STORAGE_KEY = "authPersistence";
 
 export function setAuthTokenStorage(token, rememberMe = false) {
   if (!token) {
@@ -36,7 +40,10 @@ export function setAuthTokenStorage(token, rememberMe = false) {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
   }
 
-  localStorage.setItem(PERSISTENCE_STORAGE_KEY, rememberMe ? 'local' : 'session');
+  localStorage.setItem(
+    PERSISTENCE_STORAGE_KEY,
+    rememberMe ? "local" : "session",
+  );
 }
 
 export function clearAuthTokenStorage() {
@@ -47,21 +54,22 @@ export function clearAuthTokenStorage() {
 }
 
 /**
- * Registers a new student account
- * @param {Object} studentData - { name, email, password, university }
+ * Registers a new student account.
  */
 export async function registerStudent(studentData) {
   const response = await fetch(`${API_BASE_URL}/auth/register-student`, {
-    method: 'POST',
+    method: "POST",
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     body: JSON.stringify(studentData),
   });
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const error = new Error(errorData.error || errorData.message || 'Registration failed');
+    const error = new Error(
+      errorData.error || errorData.message || "Registration failed",
+    );
     error.status = response.status;
     error.validationErrors = errorData.validationErrors || [];
     throw error;
@@ -71,10 +79,7 @@ export async function registerStudent(studentData) {
 }
 
 /**
- * Signs in an existing student or organization
- * @param {string} email
- * @param {string} password
- * @param {boolean} rememberMe
+ * Signs in an existing student or organization.
  */
 export async function loginUser(email, password, rememberMe = false) {
   const persistence = rememberMe
@@ -82,7 +87,11 @@ export async function loginUser(email, password, rememberMe = false) {
     : browserSessionPersistence;
 
   await setPersistence(auth, persistence);
-  localStorage.setItem(PERSISTENCE_STORAGE_KEY, rememberMe ? 'local' : 'session');
+
+  localStorage.setItem(
+    PERSISTENCE_STORAGE_KEY,
+    rememberMe ? "local" : "session",
+  );
 
   const credential = await signInWithEmailAndPassword(auth, email, password);
   const tokenResult = await credential.user.getIdTokenResult();
@@ -97,15 +106,47 @@ export async function loginUser(email, password, rememberMe = false) {
 }
 
 /**
- * Sends a password reset email
- * @param {string} email
+ * Sends an email verification link to the signed-in user.
+ */
+export async function sendVerificationEmail() {
+  const firebaseUser = auth.currentUser;
+
+  if (!firebaseUser) {
+    throw new Error("You must be signed in to verify your email.");
+  }
+
+  if (firebaseUser.emailVerified) {
+    return;
+  }
+
+  await sendEmailVerification(firebaseUser);
+}
+
+/**
+ * Reloads the signed-in user's latest Firebase account information.
+ */
+export async function refreshEmailVerificationStatus() {
+  const firebaseUser = auth.currentUser;
+
+  if (!firebaseUser) {
+    throw new Error("You must be signed in to check email verification.");
+  }
+
+  await reload(firebaseUser);
+  await firebaseUser.getIdToken(true);
+
+  return firebaseUser.emailVerified;
+}
+
+/**
+ * Sends a password reset email.
  */
 export async function resetPassword(email) {
   await sendPasswordResetEmail(auth, email);
 }
 
 /**
- * Signs out the current user session
+ * Signs out the current user session.
  */
 export async function logoutUser() {
   await signOut(auth);
