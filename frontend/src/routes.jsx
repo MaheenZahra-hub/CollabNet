@@ -8,6 +8,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
 import StudentLayout from './components/layout/StudentLayout';
+import OrganizationLayout from './components/layout/OrganizationLayout';
 
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
@@ -28,12 +29,16 @@ import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 import StudentOnboarding from './features/student/pages/StudentOnboarding';
+import AdminDashboard from './features/admin/pages/AdminDashboard';
 import MyProjects from './features/student/pages/MyProjects';
 import MyTeams from './features/student/pages/MyTeams';
 import OpportunityFeed from './features/student/pages/OpportunityFeed';
 import OpportunityDetail from './features/student/pages/OpportunityDetail';
 import StudentNotifications from './features/student/pages/StudentNotifications';
 import StudentSettings from './features/student/pages/StudentSettings';
+import OrganizationOpportunities from './features/organization/pages/OrganizationOpportunities';
+import OrganizationApplicants from './features/organization/pages/OrganizationApplicants';
+import OrganizationSettings from './features/organization/pages/OrganizationSettings';
 
 export default function AppRoutes() {
   return (
@@ -96,9 +101,19 @@ export default function AppRoutes() {
 
         {/* Organization Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
-          <Route path="/org-dashboard" element={<OrgDashboard />} />
-          <Route path="/org/dashboard" element={<OrgDashboard />} />
-          <Route path="/org/profile" element={<RegisterOrg />} />
+          <Route element={<OrganizationLayout />}>
+            <Route path="/org-dashboard" element={<Navigate to="/org/dashboard" replace />} />
+            <Route path="/org/dashboard" element={<OrgDashboard />} />
+            <Route path="/org/opportunities" element={<OrganizationOpportunities />} />
+            <Route path="/org/applications" element={<OrganizationApplicants />} />
+            <Route path="/org/profile" element={<RegisterOrg />} />
+            <Route path="/org/settings" element={<OrganizationSettings />} />
+          </Route>
+        </Route>
+
+        {/* Admin Workspace */}
+        <Route element={<RoleBasedRoute allowedRoles={['admin']} />}>
+          <Route path="/admin-dashboard" element={<AdminDashboard />} />
         </Route>
       </Route>
 

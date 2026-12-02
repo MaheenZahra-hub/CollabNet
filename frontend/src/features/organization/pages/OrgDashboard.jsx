@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   Archive,
   BadgeCheck,
@@ -12,12 +12,8 @@ import {
   Megaphone,
   Pencil,
   Plus,
-  Users,
-  X,
 } from 'lucide-react';
-import Navbar from '../../../components/layout/Navbar';
-import Footer from '../../../components/layout/Footer';
-import { getOrganizationProfile } from '../../../services/orgService';
+import { getOrganizationEvents, getOrganizationProfile } from '../../../services/orgService';
 import './OrgDashboard.css';
 
 const tabs = [
@@ -45,9 +41,9 @@ const emptyStates = {
 };
 
 const metrics = [
-  { label: 'Total Events Hosted', valueKey: 'eventsCount', icon: CalendarDays, tone: 'blue' },
+  { label: 'Total Opportunities', valueKey: 'eventsCount', icon: CalendarDays, tone: 'blue' },
   { label: 'Active Opportunities', valueKey: 'activeOpportunitiesCount', icon: Megaphone, tone: 'violet' },
-  { label: 'Student Applicants', valueKey: 'applicantsCount', icon: Users, tone: 'green' },
+  { label: 'Upcoming Opportunities', valueKey: 'upcomingCount', icon: Clock, tone: 'green' },
 ];
 
 function getCount(value) {
@@ -101,55 +97,15 @@ function LoadingPlaceholder({ className }) {
   return <span aria-hidden="true" className={`od-skeleton ${className}`} />;
 }
 
-function PostEventModal({ onClose, closeButtonRef }) {
-  return (
-    <div
-      className="od-overlay"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="post-event-modal-title"
-        className="od-modal"
-      >
-        <button
-          ref={closeButtonRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Close dialog"
-          className="od-modal-close"
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
-        <div className="od-icon-circle od-icon-circle-lg">
-          <CalendarPlus size={28} aria-hidden="true" />
-        </div>
-        <h2 id="post-event-modal-title" className="od-modal-title">
-          Event creation is coming soon
-        </h2>
-        <p className="od-modal-text">
-          The event and opportunity posting flow is planned for Sprint 2. Check back soon to share your next opportunity with students.
-        </p>
-        <button type="button" onClick={onClose} className="od-btn od-btn-primary od-modal-action">
-          Got it
-        </button>
-      </section>
-    </div>
-  );
-}
-
 export default function OrgDashboard() {
+  const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [profileMissing, setProfileMissing] = useState(false);
   const [activeTab, setActiveTab] = useState('active');
   const [reloadCount, setReloadCount] = useState(0);
-  const [showPostEventModal, setShowPostEventModal] = useState(false);
-  const closeButtonRef = useRef(null);
+  const [events, setEvents] = useState([]);
   const tabRefs = useRef({});
 
   useEffect(() => {
@@ -161,11 +117,32 @@ export default function OrgDashboard() {
       setProfileMissing(false);
 
       try {
-        const response = await getOrganizationProfile();
-        if (!response?.success || !response.data) {
+        const [profileResponse, eventsResponse] = await Promise.all([
+          getOrganizationProfile(),
+          getOrganizationEvents(),
+        ]);
+        if (!profileResponse?.success || !profileResponse.data) {
           throw new Error('The organization profile could not be loaded.');
         }
-        if (active) setProfile(response.data);
+        const events = Array.isArray(eventsResponse?.data) ? eventsResponse.data : [];
+        setEvents(events);
+        const activeEvents = events.filter((event) => ['published', 'active'].includes(event.status));
+        const drafts = events.filter((event) => event.status === 'draft');
+        const pastEvents = events.filter((event) => ['closed', 'archived'].includes(event.status));
+        const upcoming = activeEvents.filter((event) => {
+          if (!event.eventDate) return false;
+          const date = new Date(event.eventDate);
+          return !Number.isNaN(date.getTime()) && date.getTime() >= Date.now();
+        });
+        if (active) setProfile({
+          ...profileResponse.data,
+          eventsCount: events.length,
+          activeOpportunitiesCount: activeEvents.length,
+          draftsCount: drafts.length,
+          pastEventsCount: pastEvents.length,
+          activePostingsCount: activeEvents.length,
+          upcomingCount: upcoming.length,
+        });
       } catch (loadError) {
         if (active && loadError?.status === 404) {
           setProfile(null);
@@ -184,30 +161,33 @@ export default function OrgDashboard() {
     };
   }, [reloadCount]);
 
-  useEffect(() => {
-    if (!showPostEventModal) return undefined;
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setShowPostEventModal(false);
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    closeButtonRef.current?.focus();
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [showPostEventModal]);
-
   const retry = () => setReloadCount((count) => count + 1);
   const profileLoading = loading && !profile;
   const currentEmptyState = emptyStates[activeTab];
   const displayName = profile?.organizationName || 'Organization';
   const verificationStatus = String(profile?.verificationStatus || 'pending').toLowerCase();
-  const isVerified = verificationStatus === 'verified';
+  const isVerified = verificationStatus === 'verified' || verificationStatus === 'approved';
+  const verificationLabel = verificationStatus === 'approved' || verificationStatus === 'verified'
+    ? 'Verified'
+    : verificationStatus === 'suspended'
+      ? 'Suspended'
+      : verificationStatus === 'rejected'
+        ? 'Rejected'
+        : 'Pending Verification';
+  const tabCount = getCount(profile?.[
+    activeTab === 'active' ? 'activePostingsCount'
+      : activeTab === 'drafts' ? 'draftsCount'
+        : 'pastEventsCount'
+  ]);
+  const tabEvents = events.filter((event) => {
+    if (activeTab === 'active') return ['published', 'active'].includes(event.status);
+    if (activeTab === 'drafts') return event.status === 'draft';
+    return ['closed', 'archived'].includes(event.status);
+  });
   const EmptyStateIcon = currentEmptyState.icon;
 
   return (
-    <>
-      <Navbar />
-      <main className="section-container od-main">
+    <main className="section-container od-main">
         {profileMissing ? (
           <Navigate to="/org/profile" replace />
         ) : error && !profile ? (
@@ -249,7 +229,7 @@ export default function OrgDashboard() {
                     ) : (
                       <span className={`od-status ${isVerified ? 'is-verified' : 'is-pending'}`}>
                         {isVerified ? <BadgeCheck size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}
-                        {isVerified ? 'Verified' : 'Pending Verification'}
+                        {verificationLabel}
                       </span>
                     )}
                   </div>
@@ -278,7 +258,7 @@ export default function OrgDashboard() {
                   <Pencil size={16} aria-hidden="true" />
                   Edit Club Profile
                 </Link>
-                <PostEventButton variant="light" onClick={() => setShowPostEventModal(true)} />
+                <PostEventButton variant="light" onClick={() => navigate('/org/opportunities')} />
               </div>
             </header>
 
@@ -360,37 +340,40 @@ export default function OrgDashboard() {
                 aria-labelledby={`organization-tab-${activeTab}`}
                 className="od-empty"
               >
-                <div className="od-icon-circle od-icon-circle-lg">
-                  <EmptyStateIcon size={30} aria-hidden="true" />
-                </div>
-                <h3 className="od-empty-title">{currentEmptyState.title}</h3>
-                <p className="od-empty-text">{currentEmptyState.description}</p>
-                <PostEventButton compact onClick={() => setShowPostEventModal(true)} />
+                {tabCount === 0 ? (
+                  <>
+                    <div className="od-icon-circle od-icon-circle-lg">
+                      <EmptyStateIcon size={30} aria-hidden="true" />
+                    </div>
+                    <h3 className="od-empty-title">{currentEmptyState.title}</h3>
+                    <p className="od-empty-text">{currentEmptyState.description}</p>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="od-empty-title">{tabCount} {activeTab === 'active' ? 'active posting' : activeTab === 'drafts' ? 'draft' : 'past event'}{tabCount === 1 ? '' : 's'}</h3>
+                    <p className="od-empty-text">
+                      {tabEvents.slice(0, 3).map((event) => event.title).filter(Boolean).join(' • ') || 'View and manage these records in Opportunities.'}
+                    </p>
+                  </>
+                )}
+                <PostEventButton compact onClick={() => navigate('/org/opportunities')} />
               </div>
             </section>
 
             <section aria-labelledby="applications-heading" className="od-card">
               <div className="od-card-head">
                 <h2 id="applications-heading" className="od-card-title">Recent Student Applications</h2>
-                <p className="od-card-sub">Students who apply to your opportunities will show up here.</p>
+                <p className="od-card-sub">Applicant records are unavailable until a persistent application source is added.</p>
               </div>
               <div className="od-empty od-empty-compact">
                 <div className="od-icon-circle">
                   <Inbox size={24} aria-hidden="true" />
                 </div>
-                <p className="od-empty-title od-empty-title-sm">No applications yet</p>
+                <p className="od-empty-title od-empty-title-sm">Applicant data unavailable</p>
               </div>
             </section>
           </div>
         ) : null}
-      </main>
-      <Footer />
-      {showPostEventModal && (
-        <PostEventModal
-          onClose={() => setShowPostEventModal(false)}
-          closeButtonRef={closeButtonRef}
-        />
-      )}
-    </>
+    </main>
   );
 }

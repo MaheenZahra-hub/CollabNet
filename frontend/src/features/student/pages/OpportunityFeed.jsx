@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/authContext';
 import { getStudentFirestoreDoc } from '../../../services/studentService';
 import {
   getOpportunitiesFeed,
+  getOpportunityApplicationUrl,
   getSavedOpportunityIds,
   toggleSaveOpportunity,
 } from '../../../services/eventService';
@@ -31,9 +32,10 @@ const CATEGORY_OPTIONS = [
 
 function isRecordExpired(opp) {
   if (typeof opp?.isExpired === 'boolean') return opp.isExpired;
-  if (!opp?.deadline) return false;
-  const target = Date.parse(opp.deadline);
-  return !Number.isNaN(target) && target < Date.now();
+  const rawDeadline = opp?.applicationDeadline || opp?.deadline;
+  if (!rawDeadline) return false;
+  const dateObj = typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
+  return !Number.isNaN(dateObj.getTime()) && dateObj.getTime() < Date.now();
 }
 
 function isRecordVerifiedAndPublished(opp) {
@@ -67,6 +69,7 @@ export default function OpportunityFeed() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState('');
+  const [feedbackIsError, setFeedbackIsError] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [viewTab, setViewTab] = useState('all'); // 'all' | 'saved'
@@ -153,22 +156,41 @@ export default function OpportunityFeed() {
       );
     } catch (err) {
       console.error('Failed to update saved opportunity:', err);
+      setFeedbackIsError(true);
       setFeedbackBanner('Could not update saved state. Please try again.');
-      setTimeout(() => setFeedbackBanner(''), 3500);
+      setTimeout(() => {
+        setFeedbackBanner('');
+        setFeedbackIsError(false);
+      }, 3500);
     }
   };
 
-  const handleApply = (opp) => {
+  const handleApply = async (opp) => {
     if (isRecordExpired(opp)) return;
-    setAppliedIds((prev) => [...new Set([...prev, opp.id])]);
-    const safeUrl = getSafeExternalUrl(opp);
-    if (safeUrl) {
-      window.open(safeUrl, '_blank', 'noopener,noreferrer');
-      setFeedbackBanner(`Opened external application link for "${opp.title || 'Opportunity'}".`);
-    } else {
-      setFeedbackBanner(`Interest recorded for "${opp.title || 'Opportunity'}".`);
+    setFeedbackBanner('');
+    setFeedbackIsError(false);
+
+    try {
+      let targetUrl = null;
+      if (typeof getOpportunityApplicationUrl === 'function' && opp?.id) {
+        targetUrl = await getOpportunityApplicationUrl(opp.id);
+      }
+      if (!targetUrl) {
+        targetUrl = getSafeExternalUrl(opp);
+      }
+      if (!targetUrl) {
+        throw new Error('This opportunity has no application link.');
+      }
+
+      setAppliedIds((prev) => [...new Set([...prev, opp.id])]);
+      setFeedbackIsError(false);
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setFeedbackIsError(true);
+      setFeedbackBanner(
+        err?.response?.data?.error || err?.message || 'Unable to open the application link.'
+      );
     }
-    setTimeout(() => setFeedbackBanner(''), 4000);
   };
 
   const visiblePool = useMemo(() => {
@@ -177,11 +199,12 @@ export default function OpportunityFeed() {
 
   const enrichedOpportunities = useMemo(() => {
     return visiblePool.map((opp) => {
-      const reqSkills = Array.isArray(opp.skills)
-        ? opp.skills
-        : Array.isArray(opp.requiredSkills)
-        ? opp.requiredSkills
-        : [];
+      const reqSkills =
+        Array.isArray(opp.requiredSkills) && opp.requiredSkills.length > 0
+          ? opp.requiredSkills
+          : Array.isArray(opp.skills)
+          ? opp.skills
+          : [];
       const matchedSkills = reqSkills
         .map((s) => String(s).toLowerCase())
         .filter((s) => studentSkills.includes(s));
@@ -203,13 +226,18 @@ export default function OpportunityFeed() {
         if (onlyMatched && opp.matchedSkills.length === 0) return false;
         if (!q) return true;
 
+        const skillPool =
+          Array.isArray(opp.requiredSkills) && opp.requiredSkills.length > 0
+            ? opp.requiredSkills
+            : opp.skills || [];
+
         return (
           (opp.title || '').toLowerCase().includes(q) ||
           (opp.organization || opp.organizationName || opp.orgName || '').toLowerCase().includes(q) ||
           (opp.description || '').toLowerCase().includes(q) ||
           (opp.eligibility || '').toLowerCase().includes(q) ||
           (opp.source?.sourceName || '').toLowerCase().includes(q) ||
-          (opp.skills || []).some((s) => String(s).toLowerCase().includes(q))
+          skillPool.some((skill) => String(skill).toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
@@ -313,13 +341,13 @@ export default function OpportunityFeed() {
 
         {feedbackBanner && (
           <div
-            role="status"
+            role={feedbackIsError ? 'alert' : 'status'}
             style={{
               padding: '12px 18px',
               borderRadius: '12px',
-              backgroundColor: '#ECFDF5',
-              border: '1px solid #A7F3D0',
-              color: '#047857',
+              backgroundColor: feedbackIsError ? '#FEF2F2' : '#ECFDF5',
+              border: `1px solid ${feedbackIsError ? '#FECACA' : '#A7F3D0'}`,
+              color: feedbackIsError ? '#B91C1C' : '#047857',
               fontSize: '13px',
               fontWeight: 600,
             }}

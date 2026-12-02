@@ -1,16 +1,18 @@
-﻿import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import OrganizationAvatar from "../../../components/ui/OrganizationAvatar";
-import organizationAvatarOptions from "../../../components/ui/organizationAvatarOptions";
-import Spinner from "../../../components/ui/Spinner";
-import { useAuth } from "../../../context/authContext";
-import { useNotification } from "../../../context/notificationContext";
-import { auth } from "../../../config/firebase";
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import OrganizationAvatar from '../../../components/ui/OrganizationAvatar';
+import organizationAvatarOptions from '../../../components/ui/organizationAvatarOptions';
+import Spinner from '../../../components/ui/Spinner';
+import { useAuth } from '../../../context/authContext';
+import { useNotification } from '../../../context/notificationContext';
+import { auth } from '../../../config/firebase';
 import {
+  getMyOrganizationApplication,
   getOrganizationProfile,
   registerOrganizationAccount,
   saveOrganizationProfile,
-} from "../../../services/orgService";
+  submitOrganizationApplication,
+} from '../../../services/orgService';
 import {
   normalizeEmail,
   normalizeText,
@@ -321,6 +323,74 @@ export default function RegisterOrg() {
       setLoadingProfile(true);
       setProfileLoadFailed(false);
       try {
+        let applicationStatus = '';
+        try {
+          const applicationResponse = await getMyOrganizationApplication();
+          applicationStatus = String(applicationResponse?.data?.status || '').trim().toLowerCase();
+          const applicationProfile = applicationResponse?.data?.profile;
+          if (['pending', 'needs_changes'].includes(applicationStatus) && applicationProfile) {
+            setFormData({
+              organizationName: applicationProfile.organizationName || '',
+              category: applicationProfile.category || '',
+              university: applicationProfile.university || '',
+              contactEmail: applicationProfile.contactEmail || user.email || '',
+              contactPersonName: applicationProfile.contactPersonName || '',
+              contactPersonRole: applicationProfile.contactPersonRole || '',
+              contactPhone: applicationProfile.contactPhone || '',
+              tagline: applicationProfile.tagline || '',
+              about: applicationProfile.about || '',
+              objectives: applicationProfile.objectives || '',
+              industry: applicationProfile.industry || '',
+              website: applicationProfile.socialLinks?.website || '',
+              linkedin: applicationProfile.socialLinks?.linkedin || '',
+              instagram: applicationProfile.socialLinks?.instagram || '',
+              portfolioUrl: applicationProfile.socialLinks?.portfolioUrl || '',
+              githubUrl: applicationProfile.socialLinks?.githubUrl || '',
+              verificationUrl: applicationProfile.socialLinks?.verificationUrl || '',
+              city: applicationProfile.city || '',
+              country: applicationProfile.country || '',
+              address: applicationProfile.address || '',
+              logoUrl: applicationProfile.logoUrl || '',
+              avatarIcon: applicationProfile.avatarIcon || '',
+              focusAreas: Array.isArray(applicationProfile.focusAreas) ? applicationProfile.focusAreas : [],
+            });
+            setLoadingProfile(false);
+            return;
+          }
+          if (applicationStatus === 'rejected') {
+            setProfileLoadFailed(true);
+            setErrors((previous) => ({
+              ...previous,
+              form: 'This organization application was rejected. Contact an administrator for assistance.',
+            }));
+            setLoadingProfile(false);
+            return;
+          }
+          if (applicationStatus === 'suspended') {
+            setProfileLoadFailed(true);
+            setErrors((previous) => ({
+              ...previous,
+              form: 'This organization account is suspended. Contact an administrator for assistance.',
+            }));
+            setLoadingProfile(false);
+            return;
+          }
+        } catch (applicationError) {
+          if (applicationError?.status !== 404) {
+            throw applicationError;
+          }
+        }
+
+        if (applicationStatus !== 'approved') {
+          setProfileLoadFailed(false);
+          setFormData((previous) => ({
+            ...previous,
+            contactEmail: previous.contactEmail || user.email || '',
+          }));
+          setLoadingProfile(false);
+          return;
+        }
+
         const response = await getOrganizationProfile();
         if (active && response?.success && response.data) {
           setProfileLoadFailed(false);
@@ -543,31 +613,82 @@ export default function RegisterOrg() {
         avatarIcon: formData.avatarIcon,
         focusAreas: formData.focusAreas,
       };
-      if (!auth.currentUser) {
-        await registerOrganizationAccount({
-          email: payload.contactEmail,
-          password: accountPassword,
-        });
-        registrationCreated = true;
-        setSavingMessage("Signing in...");
-        const role = await login(payload.contactEmail, accountPassword);
-        if (role !== "organization") {
-          throw new Error(
-            "Organization account access could not be activated. Please sign in and try again.",
-          );
-        }
-        signInCompleted = true;
-        setSavingMessage("Saving profile...");
+    if (shouldCreateAccount && !auth.currentUser) {
+  await registerOrganizationAccount({
+    email: payload.contactEmail,
+    password: accountPassword,
+  });
+  registrationCreated = true;
+
+  setSavingMessage('Signing in...');
+  const role = await login(payload.contactEmail, accountPassword);
+
+  if (role !== 'organization') {
+    throw new Error(
+      'Organization account access could not be activated. Please sign in and try again.'
+    );
+  }
+
+  signInCompleted = true;
+  setSavingMessage('Saving profile...');
+}
+
+if (shouldCreateAccount) {
+  const response = await submitOrganizationApplication(payload);
+
+  if (!response?.success) {
+    throw new Error(
+      response?.error || 'Unable to submit organization application.'
+    );
+  }
+
+  showNotification('Organization application submitted for review.', 'success');
+  navigate('/register-org', { replace: true });
+} else {
+  const applicationResponse = await getMyOrganizationApplication();
+  const status = String(applicationResponse?.data?.status || '')
+    .trim()
+    .toLowerCase();
+
+  if (['pending', 'needs_changes'].includes(status)) {
+    const response = await submitOrganizationApplication(payload);
+
+    if (!response?.success) {
+      throw new Error(
+        response?.error || 'Unable to update organization application.'
+      );
+    }
+
+    showNotification(
+      status === 'needs_changes'
+        ? 'Updated organization application submitted for review.'
+        : 'Pending organization application updated.',
+      'success'
+    );
+
+    navigate('/register-org', { replace: true });
+  } else if (status === 'approved') {
+    const response = await saveOrganizationProfile(payload);
+
+    if (!response?.success) {
+      throw new Error(
+        response?.error || 'Unable to save organization profile.'
+      );
+    }
+
+    showNotification('Organization profile saved successfully.', 'success');
+    navigate('/org-dashboard', { replace: true });
+  } else if (status === 'rejected') {
+    throw new Error(
+      'This application was rejected. Contact an administrator before resubmitting.'
+    );
+        } else if (status === 'suspended') {
+        throw new Error('This organization account is suspended.');
+      } else {
+        throw new Error('Your organization application status could not be verified.');
       }
-      const response = await saveOrganizationProfile(payload);
-      if (!response?.success) {
-        throw new Error(
-          response?.error || "Unable to save organization profile.",
-        );
-      }
-      showNotification("Organization profile saved successfully.", "success");
-      navigate("/org-dashboard", { replace: true });
-    } catch (error) {
+    }
+  } catch (error) {
       const emailAlreadyExists =
         error?.code === "auth/email-already-in-use" || error?.status === 409;
       const signInRecoveryNeeded = registrationCreated && !signInCompleted;
@@ -618,33 +739,40 @@ export default function RegisterOrg() {
     }
   };
   return (
-    <div className="auth-page">
-      <div className="auth-intro">
-        <Link to="/" className="logo">
-          <div className="logo-mark">C</div>
-          <div className="logo-name">
-            Collab<span>Net</span>
-          </div>
-        </Link>
-        <div className="auth-intro-content">
-          <span className="section-label">ORGANIZATION REGISTRATION</span>
-          <h1>
-            Build your <span>campus identity.</span>
-          </h1>
-          <p>
-            Create your organization account and share your profile with the
-            campus community.
-          </p>
-        </div>
-        <div className="auth-footer">
-          Â© 2026 CollabNet. All rights reserved.
-        </div>
-      </div>
-      <div className="auth-form-section">
-        <div className="auth-form-container" style={{ maxWidth: "820px" }}>
-          <Link className="auth-back-link" to="/auth">
-            â† Back to account options
+    <div className={isProfileRoute ? "section-container od-main org-profile-page" : "auth-page"}>
+      {!isProfileRoute && (
+        <div className="auth-intro">
+          <Link to="/" className="logo">
+            <div className="logo-mark">C</div>
+            <div className="logo-name">
+              Collab<span>Net</span>
+            </div>
           </Link>
+          <div className="auth-intro-content">
+            <span className="section-label">ORGANIZATION REGISTRATION</span>
+            <h1>
+              Build your <span>campus identity.</span>
+            </h1>
+            <p>
+              Create your organization account and share your profile with the
+              campus community.
+            </p>
+          </div>
+          <div className="auth-footer">
+            Â© 2026 CollabNet. All rights reserved.
+          </div>
+        </div>
+      )}
+      <div className={isProfileRoute ? "org-profile-form-section" : "auth-form-section"}>
+        <div
+          className={isProfileRoute ? "org-profile-form" : "auth-form-container"}
+          style={!isProfileRoute ? { maxWidth: "820px" } : undefined}
+        >
+          {!isProfileRoute && (
+            <Link className="auth-back-link" to="/auth">
+              â† Back to account options
+            </Link>
+          )}
           <div className="auth-heading">
             <h2>
               {userRole === "organization"

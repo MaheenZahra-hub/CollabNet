@@ -5,6 +5,12 @@
  */
 
 import { auth, db, admin } from '../config/firebaseAdmin.js';
+import { updateOrganizationStatus as applyAuditedOrganizationStatus } from './adminController.js';
+import {
+  buildOrganizationEventPayload,
+  isOpportunityOpen,
+} from '../utils/organizationEvent.js';
+import { expireDueOrganizationEvents } from '../services/organizationEventExpiration.js';
 
 const allowedCategories = [
   'Tech Club',
@@ -27,6 +33,35 @@ const allowedFocusAreas = [
   'Design',
   'Innovation',
 ];
+
+const serializeOrganizationEvent = (document) => {
+  const event = { id: document.id, ...document.data() };
+  for (const field of [
+    'startDate',
+    'endDate',
+    'eventDate',
+    'applicationDeadline',
+    'deadline',
+    'createdAt',
+    'updatedAt',
+    'publishedAt',
+    'expiredAt',
+  ]) {
+    if (event[field] && typeof event[field].toDate === 'function') {
+      event[field] = event[field].toDate().toISOString();
+    }
+  }
+  return event;
+};
+
+const eventTimestamp = (value) => {
+  if (value && typeof value.toDate === 'function') return value.toDate().getTime();
+  if (typeof value === 'string') {
+    const parsed = new Date(value).getTime();
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+};
 
 const normalizeText = (value) => (typeof value === 'string' ? value.trim() : '');
 
@@ -336,22 +371,51 @@ const buildOrganizationPayload = (body = {}) => {
   return normalizedProfile;
 };
 
+
 export const submitOrganizationApplication = async (req, res) => {
   try {
     const uid = req.user?.uid;
+
     if (!uid) {
-      return res.status(401).json({ success: false, error: 'Unauthorized: user identity unavailable.' });
+      return res.status(401).json({
+        success: false,
+        error: 'Unauthorized: user identity unavailable.',
+      });
     }
 
-    if (req.user.role === 'organization') {
-      return res.status(409).json({ success: false, error: 'This account is already an approved organization.' });
+    // Only organization accounts can submit applications.
+    // Approval is NOT required at this stage.
+    if (req.user.role !== 'organization') {
+      return res.status(403).json({
+        success: false,
+        error: 'Only organization accounts can submit organization applications.',
+      });
     }
 
     const payload = buildOrganizationPayload(req.body);
-    const applicationRef = db.collection('organizationApplications').doc(uid);
-    const existingApplication = await applicationRef.get();
 
-    if (existingApplication.exists && existingApplication.data().status !== 'pending') {
+    const applicationRef = db.collection('organizationApplications').doc(uid);
+    const profileRef = db.collection('organizations').doc(uid);
+
+    const [existingApplication, existingProfile] = await Promise.all([
+      applicationRef.get(),
+      profileRef.get(),
+    ]);
+
+    const existingData = existingApplication.exists
+      ? existingApplication.data()
+      : {};
+
+    const existingStatus = String(existingData.status || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_');
+
+    // Only new applications and applications needing changes can be submitted.
+    if (
+      existingApplication.exists &&
+      !['pending', 'needs_changes'].includes(existingStatus)
+    ) {
       return res.status(409).json({
         success: false,
         error: 'An organization application for this account has already been processed.',
@@ -359,13 +423,29 @@ export const submitOrganizationApplication = async (req, res) => {
     }
 
     const now = admin.firestore.FieldValue.serverTimestamp();
-    await applicationRef.set({
+    const batch = db.batch();
+
+    // Merge preserves existing application metadata and decision history.
+    batch.set(applicationRef, {
       uid,
       profile: payload,
       status: 'pending',
       updatedAt: now,
-      ...(existingApplication.exists ? {} : { submittedAt: now }),
-    });
+      ...(existingApplication.exists
+        ? { lastResubmittedAt: now }
+        : { submittedAt: now }),
+    }, { merge: true });
+
+    // Keep an existing organization profile synchronized with the application.
+    if (existingProfile.exists) {
+      batch.set(profileRef, {
+        verificationStatus: 'pending',
+        status: 'pending',
+        updatedAt: now,
+      }, { merge: true });
+    }
+
+    await batch.commit();
 
     return res.status(existingApplication.exists ? 200 : 201).json({
       success: true,
@@ -504,62 +584,8 @@ export const listOrganizationDirectory = async (req, res) => {
 };
 
 export const approveOrganizationApplication = async (req, res) => {
-  try {
-    const { uid } = req.params;
-    if (!uid || uid === req.user.uid) {
-      return res.status(400).json({ success: false, error: 'A different applicant UID is required.' });
-    }
-
-    const applicationRef = db.collection('organizationApplications').doc(uid);
-    const applicationSnapshot = await applicationRef.get();
-    if (!applicationSnapshot.exists) {
-      return res.status(404).json({ success: false, error: 'Organization application not found.' });
-    }
-
-    const application = applicationSnapshot.data();
-    if (application.status !== 'pending' && application.status !== 'approved') {
-      return res.status(409).json({ success: false, error: 'Organization application is not pending.' });
-    }
-
-    const applicant = await auth.getUser(uid);
-    const organizationRef = db.collection('organizations').doc(uid);
-    const profileSnapshot = await organizationRef.get();
-    const profile = {
-      uid,
-      role: 'organization',
-      ...application.profile,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      ...(profileSnapshot.exists ? {} : { createdAt: admin.firestore.FieldValue.serverTimestamp() }),
-    };
-
-    await organizationRef.set(profile, { merge: true });
-
-    const existingClaims = applicant.customClaims || {};
-    if (existingClaims.role !== 'organization') {
-      await auth.setCustomUserClaims(uid, {
-        ...existingClaims,
-        role: 'organization',
-      });
-    }
-
-    await applicationRef.set({
-      status: 'approved',
-      approvedBy: req.user.uid,
-      approvedAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, { merge: true });
-
-    return res.status(200).json({
-      success: true,
-      message: 'Organization application approved.',
-      uid,
-    });
-  } catch (error) {
-    console.error('Error approving organization application:', error);
-    return res.status(500).json({
-      success: false,
-      error: error.message || 'Unable to approve organization application.',
-    });
-  }
+  req.body = { action: 'approve', reason: req.body?.reason || '' };
+  return applyAuditedOrganizationStatus(req, res);
 };
 
 export const getOrganizationProfile = async (req, res) => {
@@ -612,7 +638,7 @@ export const registerOrganizationAccount = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      data: { uid: userRecord.uid, role: 'organization' },
+      data: { uid: userRecord.uid },
     });
   } catch (error) {
     if (userRecord?.uid) {
@@ -661,7 +687,6 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
 
     const profileToSave = {
       uid: orgUid,
-      role: 'organization',
       ...payload,
       socialLinks: {
         ...(existingProfile.socialLinks || {}),
@@ -676,7 +701,6 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
     return res.status(existingSnapshot.exists ? 200 : 201).json({
       success: true,
       created: !existingSnapshot.exists,
-      role: 'organization',
       message: existingSnapshot.exists ? 'Organization profile updated successfully.' : 'Organization profile created successfully.',
     });
   } catch (error) {
@@ -694,5 +718,160 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
       success: false,
       error: error.message || 'Unable to save organization profile.',
     });
+  }
+};
+
+export const listOrganizationEvents = async (req, res) => {
+  try {
+    await expireDueOrganizationEvents();
+    const snapshot = await db.collection('events')
+      .where('ownerUid', '==', req.user.uid)
+      .get();
+
+    const events = snapshot.docs
+      .map(serializeOrganizationEvent)
+      .sort((a, b) => eventTimestamp(b.updatedAt || b.createdAt) - eventTimestamp(a.updatedAt || a.createdAt));
+
+    return res.status(200).json({ success: true, data: events });
+  } catch (error) {
+    console.error('Error listing organization events:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load organization events.' });
+  }
+};
+
+export const createOrganizationEvent = async (req, res) => {
+  try {
+    const profileSnapshot = await db.collection('organizations').doc(req.user.uid).get();
+    const profile = profileSnapshot.exists ? profileSnapshot.data() : {};
+    const payload = buildOrganizationEventPayload(req.body);
+    const now = admin.firestore.FieldValue.serverTimestamp();
+
+    const eventRef = db.collection('events').doc();
+    await eventRef.set({
+      ...payload,
+      ownerUid: req.user.uid,
+      organization: profile.organizationName || '',
+      orgName: profile.organizationName || '',
+      role: 'organization',
+      createdAt: now,
+      updatedAt: now,
+      publishedAt: ['published', 'active'].includes(payload.status) ? now : null,
+    });
+
+    return res.status(201).json({ success: true, data: { id: eventRef.id, ...payload } });
+  } catch (error) {
+    if (error.validationErrors) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please fix the highlighted validation issues.',
+        validationErrors: error.validationErrors,
+      });
+    }
+    console.error('Error creating organization event:', error);
+    return res.status(500).json({ success: false, error: 'Unable to create organization event.' });
+  }
+};
+
+export const listPublishedOrganizationEvents = async (_req, res) => {
+  try {
+    await expireDueOrganizationEvents();
+    const snapshot = await db.collection('events')
+      .where('status', 'in', ['published', 'active'])
+      .get();
+    const events = snapshot.docs
+      .filter((document) => isOpportunityOpen(document.data()))
+      .map(serializeOrganizationEvent)
+      .sort((a, b) => eventTimestamp(b.createdAt) - eventTimestamp(a.createdAt));
+
+    return res.status(200).json({ success: true, data: events });
+  } catch (error) {
+    console.error('Error listing published organization events:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load published opportunities.' });
+  }
+};
+
+export const getOpportunityApplication = async (req, res) => {
+  try {
+    await expireDueOrganizationEvents();
+    const snapshot = await db.collection('events').doc(req.params.id).get();
+    if (!snapshot.exists) {
+      return res.status(404).json({ success: false, error: 'Opportunity not found.' });
+    }
+
+    const event = snapshot.data();
+    if (!isOpportunityOpen(event)) {
+      return res.status(410).json({ success: false, error: 'Applications are closed for this opportunity.' });
+    }
+    if (event.applicationMethod === 'internal') {
+      return res.status(409).json({
+        success: false,
+        error: 'Internal applications are unavailable until persistent application records are supported.',
+      });
+    }
+    const applicationUrl = event.applicationUrl || event.applyUrl;
+    if (!applicationUrl || !isHttpUrl(applicationUrl)) {
+      return res.status(409).json({ success: false, error: 'This opportunity has no application link.' });
+    }
+
+    return res.status(200).json({ success: true, data: { applicationUrl } });
+  } catch (error) {
+    console.error('Error checking opportunity application availability:', error);
+    return res.status(500).json({ success: false, error: 'Unable to check application availability.' });
+  }
+};
+
+export const updateOrganizationEvent = async (req, res) => {
+  try {
+    const eventRef = db.collection('events').doc(req.params.id);
+    const snapshot = await eventRef.get();
+    if (!snapshot.exists) {
+      return res.status(404).json({ success: false, error: 'Event not found.' });
+    }
+    if (snapshot.data().ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, error: 'You cannot modify another organization\'s event.' });
+    }
+
+    const payload = buildOrganizationEventPayload(req.body);
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    await eventRef.set({
+      ...payload,
+      updatedAt: now,
+      ...(snapshot.data().publishedAt ? {} : (
+        ['published', 'active'].includes(payload.status)
+          ? { publishedAt: now }
+          : {}
+      )),
+    }, { merge: true });
+
+    return res.status(200).json({ success: true, data: { id: snapshot.id, ...payload } });
+  } catch (error) {
+    if (error.validationErrors) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please fix the highlighted validation issues.',
+        validationErrors: error.validationErrors,
+      });
+    }
+    console.error('Error updating organization event:', error);
+    return res.status(500).json({ success: false, error: 'Unable to update organization event.' });
+  }
+};
+
+export const deleteOrganizationEvent = async (req, res) => {
+  try {
+    const eventRef = db.collection('events').doc(req.params.id);
+    const snapshot = await eventRef.get();
+    if (!snapshot.exists) {
+      return res.status(404).json({ success: false, error: 'Event not found.' });
+    }
+    if (snapshot.data().ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, error: 'You cannot modify another organization\'s event.' });
+    }
+
+    await eventRef.delete();
+    return res.status(200).json({ success: true, message: 'Event deleted.' });
+  } catch (error) {
+    console.error('Error deleting organization event:', error);
+    return res.status(500).json({ success: false, error: 'Unable to delete organization event.' });
   }
 };

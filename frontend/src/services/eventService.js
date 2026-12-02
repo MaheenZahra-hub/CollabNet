@@ -4,26 +4,22 @@ import {
   doc,
   setDoc,
   deleteDoc,
-  query,
-  orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
-
-const EVENTS_COLLECTION = 'events';
+import api from './api';
 
 /**
- * Fetches published opportunities/events from Firestore.
+ * Fetches published opportunities/events through the server-side availability check.
  */
 export const getOpportunitiesFeed = async () => {
-  try {
-    const q = query(collection(db, EVENTS_COLLECTION), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch {
-    const snap = await getDocs(collection(db, EVENTS_COLLECTION));
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  }
+  const response = await api.get('/organizations/events/discovery');
+  return Array.isArray(response.data?.data) ? response.data.data : [];
+};
+
+export const getOpportunityApplicationUrl = async (opportunityId) => {
+  const response = await api.get(`/organizations/events/${opportunityId}/application`);
+  return response.data?.data?.applicationUrl;
 };
 
 /**

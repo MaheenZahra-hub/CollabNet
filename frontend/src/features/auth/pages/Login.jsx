@@ -5,6 +5,10 @@ import { useAuth } from '../../../context/authContext';
 import { getMyOrganizationApplication } from '../../../services/orgService';
 import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../utils/formValidation';
 
+const normalizeStatus = (status) => typeof status === 'string'
+  ? status.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  : '';
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,24 +86,58 @@ export default function Login() {
 
       if (role === 'admin') {
         navigate(from || '/admin-dashboard', { replace: true });
-      } else if (role === 'organization') {
-        const isOrgTarget = from && (from.startsWith('/org') || from === '/register-org');
-        navigate(isOrgTarget ? from : '/org-dashboard', { replace: true });
-      } else if (role === 'student') {
+    } else if (role === 'organization') {
+  try {
+    const application = await getMyOrganizationApplication();
+    const status = normalizeStatus(application?.data?.status);
+
+    if (status === 'approved') {
+      const isOrgTarget =
+        from && (from.startsWith('/org') || from === '/register-org');
+
+      navigate(isOrgTarget ? from : '/org-dashboard', { replace: true });
+    } else if (status === 'pending') {
+      navigate('/pending-approval', { replace: true });
+    } else if (status === 'needs_changes' || status === 'rejected') {
+      navigate('/register-org', { replace: true });
+    } else if (status === 'suspended') {
+      setError('Your organization account is suspended. Contact an administrator for assistance.');
+    } else {
+      navigate('/register-org', { replace: true });
+    }
+  } catch (applicationError) {
+    if (applicationError.status === 404) {
+      navigate('/register-org', { replace: true });
+    } else {
+      throw new Error(
+        'You are signed in, but your organization application status could not be checked. Please retry.',
+        { cause: applicationError }
+      );
+    }
+  }
+}else if (role === 'student') {
         const isStudentTarget =
           from &&
           !from.startsWith('/org') &&
           !from.startsWith('/admin');
         navigate(isStudentTarget ? from : '/student-dashboard', { replace: true });
       } else {
-        try {
-          const application = await getMyOrganizationApplication();
-          if (['pending', 'approved'].includes(application.data.status)) {
-            navigate('/pending-approval', { replace: true });
-          } else {
-            navigate('/register-org', { replace: true });
-          }
-        } catch (applicationError) {
+      try {
+  const application = await getMyOrganizationApplication();
+  const status = normalizeStatus(application?.data?.status);
+
+  if (status === 'approved') {
+    navigate('/org-dashboard', { replace: true });
+  } else if (status === 'pending') {
+    navigate('/pending-approval', { replace: true });
+  } else if (status === 'needs_changes' || status === 'rejected') {
+    navigate('/register-org', { replace: true });
+  } else if (status === 'suspended') {
+    setError('Your organization account is suspended. Contact an administrator for assistance.');
+  } else {
+    navigate('/register-org', { replace: true });
+  }
+} catch (applicationError) {
           if (applicationError.status === 404) {
             navigate('/register-org', { replace: true });
           } else {

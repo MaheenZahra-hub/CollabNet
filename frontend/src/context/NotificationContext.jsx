@@ -30,12 +30,14 @@ export function NotificationProvider({ children }) {
             right: '24px',
             padding: '12px 20px',
             borderRadius: '8px',
-            background:
-              notification.type === 'error'
-                ? '#ef4444'
-                : notification.type === 'success'
-                ? '#16a34a'
-                : '#2563eb',
+background:
+  notification.type === 'error'
+    ? '#ef4444'
+    : notification.type === 'warning'
+      ? '#d97706'
+      : notification.type === 'success'
+        ? '#16a34a'
+        : '#64748b',
             color: '#ffffff',
             fontSize: '13px',
             fontWeight: 600,

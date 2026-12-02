@@ -7,8 +7,10 @@ import studentRoutes from "./src/routes/studentRoutes.js";
 import orgRoutes from "./src/routes/orgRoutes.js";
 import aiRoutes from "./src/routes/aiRoutes.js";
 import opportunityRoutes from "./src/routes/opportunityRoutes.js";
+import adminRoutes from "./src/routes/adminRoutes.js";
 import { requestLogger, logger } from "./src/utils/logger.js";
 import { notFoundHandler, errorHandler } from "./src/middleware/errorHandler.js";
+import { startOrganizationEventExpirationScheduler } from "./src/services/organizationEventExpiration.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -31,6 +33,7 @@ app.use("/api/students", studentRoutes);
 app.use("/api/organizations", orgRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/opportunities", opportunityRoutes);
+app.use("/api/admin", adminRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);
@@ -38,4 +41,5 @@ app.use(errorHandler);
 
 app.listen(PORT, () => {
   logger.info(`CollabNet backend running on http://localhost:${PORT}`);
+  startOrganizationEventExpirationScheduler();
 });
