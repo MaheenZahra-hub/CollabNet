@@ -6,6 +6,7 @@ import authRoutes from "./src/routes/authRoutes.js";
 import studentRoutes from "./src/routes/studentRoutes.js";
 import orgRoutes from "./src/routes/orgRoutes.js";
 import aiRoutes from "./src/routes/aiRoutes.js";
+import adminRoutes from "./src/routes/adminRoutes.js";
 import { requestLogger, logger } from "./src/utils/logger.js";
 import { notFoundHandler, errorHandler } from "./src/middleware/errorHandler.js";
 
@@ -29,6 +30,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/organizations", orgRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/admin", adminRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

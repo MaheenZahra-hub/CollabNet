@@ -28,6 +28,7 @@ import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 import StudentOnboarding from './features/student/pages/StudentOnboarding';
+import AdminDashboard from './features/admin/pages/AdminDashboard';
 import MyProjects from './features/student/pages/MyProjects';
 import MyTeams from './features/student/pages/MyTeams';
 import OpportunityFeed from './features/student/pages/OpportunityFeed';
@@ -97,6 +98,11 @@ export default function AppRoutes() {
           <Route path="/org-dashboard" element={<OrgDashboard />} />
           <Route path="/org/dashboard" element={<OrgDashboard />} />
           <Route path="/org/profile" element={<RegisterOrg />} />
+        </Route>
+
+        {/* Admin Workspace */}
+        <Route element={<RoleBasedRoute allowedRoles={['admin']} />}>
+          <Route path="/admin-dashboard" element={<AdminDashboard />} />
         </Route>
       </Route>
 
