@@ -7,6 +7,8 @@ import { getStudentFirestoreDoc } from '../../../services/studentService';
 import SubPageHeader from '../../student/components/SubPageHeader';
 import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
 import CareerDiscoveryQuiz from '../components/CareerDiscoveryQuiz';
+import AIRecommendationCard from '../components/AIRecommendationCard';
+import SkillGapGraph from '../components/SkillGapGraph';
 
 const QUIZ_OPEN_KEY_PREFIX = 'collabnet_career_quiz_open_v2';
 
@@ -214,6 +216,10 @@ export default function CareerRoadmap() {
     acquired: lowerOwned.includes(skill.toLowerCase()),
   }));
 
+  const recommendations = Array.isArray(quizResult?.recommendations)
+    ? quizResult.recommendations
+    : [];
+
   const totalTasks = track.phases.reduce((acc, p) => acc + p.tasks.length, 0);
   const completedCount = track.phases.reduce(
     (acc, p) =>
@@ -227,6 +233,7 @@ export default function CareerRoadmap() {
   };
 
   const handleQuizSuccess = (result, payload) => {
+    const recs = Array.isArray(result?.recommendations) ? result.recommendations : [];
     const recommended =
       result?.recommendedTrack ||
       result?.track ||
@@ -241,9 +248,12 @@ export default function CareerRoadmap() {
     const rawSummary = result?.summary || result?.analysis;
     setQuizResult({
       recommendedTrack: recommended,
+      recommendations: recs,
       summary:
         typeof rawSummary === 'string' && rawSummary.trim()
           ? rawSummary
+          : recs.length > 0
+          ? `Top match: ${recs[0].domain} (${recs[0].fitScore}/100)`
           : 'Your Career Discovery Quiz responses have been submitted and analyzed.',
     });
     setShowQuiz(false);
@@ -336,10 +346,26 @@ export default function CareerRoadmap() {
           </section>
         )}
 
+        {recommendations.length > 0 && !showQuiz && (
+          <section
+            aria-label="Top career domain recommendations"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: '14px',
+            }}
+          >
+            {recommendations.map((rec) => (
+              <AIRecommendationCard key={rec.domain} recommendation={rec} />
+            ))}
+          </section>
+        )}
+
         {showQuiz ? (
           <CareerDiscoveryQuiz
             userId={activeUser?.uid}
             initialSkills={studentSkills}
+            profile={profile}
             onSuccess={handleQuizSuccess}
           />
         ) : (
@@ -570,7 +596,13 @@ export default function CareerRoadmap() {
                       {studentSkills.length === 1 ? '' : 's'} on your student profile.
                     </p>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <SkillGapGraph
+                      skills={skillComparison}
+                      studentSkills={studentSkills}
+                      recommendations={recommendations}
+                    />
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
                       {skillComparison.map((item) => (
                         <div
                           key={item.name}

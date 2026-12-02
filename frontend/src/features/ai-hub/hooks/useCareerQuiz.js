@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CAREER_QUIZ_QUESTIONS, CAREER_QUIZ_VERSION } from '../data/careerQuizQuestions';
 import { validateQuizQuestion, validateFullQuiz } from '../utils/careerQuizValidation';
-import { submitCareerDiscoveryQuiz } from '../../../services/aiService';
+import {
+  submitCareerDiscoveryQuiz,
+  getCareerDomainRecommendations,
+} from '../../../services/aiService';
 
 const DRAFT_STORAGE_PREFIX = 'collabnet_career_quiz_draft_v2';
 
@@ -166,7 +169,28 @@ export function useCareerQuiz({ userId, initialSkills = [], profile = null, onSu
     };
 
     try {
-      const result = await submitCareerDiscoveryQuiz(payload, profile);
+      const roadmapResponse = await submitCareerDiscoveryQuiz(payload, profile);
+      let recommendations = Array.isArray(roadmapResponse?.recommendations)
+        ? roadmapResponse.recommendations
+        : [];
+
+      try {
+        const domainResponse = await getCareerDomainRecommendations(payload, profile);
+        if (
+          Array.isArray(domainResponse?.recommendations) &&
+          domainResponse.recommendations.length > 0
+        ) {
+          recommendations = domainResponse.recommendations;
+        }
+      } catch {
+        // Keep existing roadmap response if dedicated domain endpoint fails
+      }
+
+      const result = {
+        ...roadmapResponse,
+        recommendations,
+      };
+
       try {
         window.localStorage.removeItem(storageKey);
       } catch {
