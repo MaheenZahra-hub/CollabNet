@@ -7,6 +7,7 @@ import {
   createOpportunity,
   updateOpportunity,
   listVerifiedOpportunities,
+  getVerifiedOpportunityById,
 } from "../services/opportunityService.js";
 
 export async function getOpportunitiesHandler(req, res, next) {
@@ -21,6 +22,25 @@ export async function getOpportunitiesHandler(req, res, next) {
       success: true,
       count: opportunities.length,
       data: opportunities,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getOpportunityByIdHandler(req, res, next) {
+  try {
+    const opportunity = await getVerifiedOpportunityById(req.params.id);
+    if (!opportunity) {
+      return res.status(404).json({
+        success: false,
+        error: "Opportunity not found.",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: opportunity,
     });
   } catch (err) {
     next(err);

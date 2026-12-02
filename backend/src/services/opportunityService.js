@@ -437,3 +437,22 @@ export async function listVerifiedOpportunities({ category, includeExpired = fal
 
   return results;
 }
+
+// Public/student detail lookup: returns verified & published record (including expired flag for UI banner)
+export async function getVerifiedOpportunityById(opportunityId) {
+  if (!opportunityId || !String(opportunityId).trim()) {
+    throw createHttpError("Opportunity ID is required.", 400);
+  }
+
+  const docSnap = await db.collection(COLLECTION_NAME).doc(String(opportunityId).trim()).get();
+  if (!docSnap.exists) {
+    return null;
+  }
+
+  const formatted = formatOpportunityDoc(docSnap);
+  if (formatted.verificationStatus !== "verified" || formatted.publicationStatus !== "published") {
+    return null;
+  }
+
+  return formatted;
+}

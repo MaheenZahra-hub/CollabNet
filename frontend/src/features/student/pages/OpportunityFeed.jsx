@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
@@ -14,6 +14,8 @@ import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 import OpportunityCard from '../components/OpportunityCard';
 
+const PAGE_SIZE = 9;
+
 const CATEGORY_OPTIONS = [
   { value: 'all', label: 'All Categories' },
   { value: 'internship', label: 'Internships' },
@@ -21,7 +23,10 @@ const CATEGORY_OPTIONS = [
   { value: 'scholarship', label: 'Scholarships' },
   { value: 'hackathon', label: 'Hackathons' },
   { value: 'competition', label: 'Competitions' },
+  { value: 'research', label: 'Research' },
   { value: 'project', label: 'Open Projects' },
+  { value: 'volunteer', label: 'Volunteer' },
+  { value: 'job', label: 'Jobs' },
 ];
 
 function isRecordExpired(opp) {
@@ -37,6 +42,20 @@ function isRecordVerifiedAndPublished(opp) {
   return true;
 }
 
+function getSafeExternalUrl(opp) {
+  const candidate = opp?.applicationUrl || opp?.applyUrl || opp?.externalUrl || opp?.source?.sourceUrl;
+  if (!candidate || typeof candidate !== 'string') return null;
+  try {
+    const parsed = new URL(candidate.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export default function OpportunityFeed() {
   const { user, currentUser } = useAuth();
   const activeUser = user || currentUser;
@@ -46,87 +65,129 @@ export default function OpportunityFeed() {
   const [appliedIds, setAppliedIds] = useState([]);
   const [studentSkills, setStudentSkills] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState('');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [viewTab, setViewTab] = useState('all'); // 'all' | 'saved'
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [onlyMatched, setOnlyMatched] = useState(false);
+  const [includeExpired, setIncludeExpired] = useState(false);
   const [sortBy, setSortBy] = useState('recommended');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  const loadFeed = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const [apiResult, legacyResult, saved, profile] = await Promise.allSettled([
+        fetchVerifiedOpportunities({ includeExpired: true }),
+        getOpportunitiesFeed(),
+        activeUser?.uid ? getSavedOpportunityIds(activeUser.uid) : Promise.resolve([]),
+        activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
+      ]);
+
+      const apiOpps = apiResult.status === 'fulfilled' && Array.isArray(apiResult.value) ? apiResult.value : [];
+      const legacyFeed =
+        legacyResult.status === 'fulfilled' && Array.isArray(legacyResult.value) ? legacyResult.value : [];
+
+      if (apiResult.status === 'rejected' && legacyResult.status === 'rejected') {
+        throw apiResult.reason || new Error('Unable to load opportunities right now.');
+      }
+
+      const combined = [...apiOpps, ...legacyFeed].filter(isRecordVerifiedAndPublished);
+      const deduped = [];
+      const seenIds = new Set();
+
+      for (const item of combined) {
+        if (item?.id && !seenIds.has(item.id)) {
+          seenIds.add(item.id);
+          deduped.push({
+            ...item,
+            isExpired: isRecordExpired(item),
+          });
+        }
+      }
+
+      setOpportunities(deduped);
+      setSavedIds(saved.status === 'fulfilled' && Array.isArray(saved.value) ? saved.value : []);
+
+      const profileData = profile.status === 'fulfilled' ? profile.value : null;
+      setStudentSkills(
+        Array.isArray(profileData?.skills)
+          ? profileData.skills.map((s) => String(s).toLowerCase())
+          : []
+      );
+    } catch (err) {
+      console.error('Failed to load opportunity feed:', err);
+      setError(err?.message || 'Failed to load opportunities. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeUser?.uid]);
 
   useEffect(() => {
     let mounted = true;
-    async function loadFeed() {
-      try {
-        setLoading(true);
-        const [apiOpps, legacyFeed, saved, profile] = await Promise.all([
-          fetchVerifiedOpportunities().catch(() => []),
-          getOpportunitiesFeed().catch(() => []),
-          activeUser?.uid ? getSavedOpportunityIds(activeUser.uid) : Promise.resolve([]),
-          activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
-        ]);
-        if (!mounted) return;
-
-        const combined = [...apiOpps, ...legacyFeed].filter(
-          (item) => isRecordVerifiedAndPublished(item) && !isRecordExpired(item)
-        );
-        const deduped = [];
-        const seenIds = new Set();
-        for (const item of combined) {
-          if (item?.id && !seenIds.has(item.id)) {
-            seenIds.add(item.id);
-            deduped.push(item);
-          }
-        }
-
-        setOpportunities(deduped);
-        setSavedIds(saved);
-        setStudentSkills(
-          Array.isArray(profile?.skills) ? profile.skills.map((s) => s.toLowerCase()) : []
-        );
-      } catch (err) {
-        console.error('Failed to load opportunity feed:', err);
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-    loadFeed();
+    (async () => {
+      if (!mounted) return;
+      await loadFeed();
+    })();
     return () => {
       mounted = false;
     };
-  }, [activeUser?.uid]);
+  }, [loadFeed]);
+
+  // Reset pagination when active filters change
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchQuery, viewTab, categoryFilter, onlyMatched, includeExpired, sortBy]);
 
   const handleToggleSave = async (opp) => {
     if (!activeUser?.uid) return;
-    const currentlySaved = savedIds.includes(opp.id);
-    const nextState = await toggleSaveOpportunity(activeUser.uid, opp, currentlySaved);
-    setSavedIds((prev) =>
-      nextState ? [...new Set([...prev, opp.id])] : prev.filter((id) => id !== opp.id)
-    );
+    try {
+      const currentlySaved = savedIds.includes(opp.id);
+      const nextState = await toggleSaveOpportunity(activeUser.uid, opp, currentlySaved);
+      setSavedIds((prev) =>
+        nextState ? [...new Set([...prev, opp.id])] : prev.filter((id) => id !== opp.id)
+      );
+    } catch (err) {
+      console.error('Failed to update saved opportunity:', err);
+      setFeedbackBanner('Could not update saved state. Please try again.');
+      setTimeout(() => setFeedbackBanner(''), 3500);
+    }
   };
 
   const handleApply = (opp) => {
+    if (isRecordExpired(opp)) return;
     setAppliedIds((prev) => [...new Set([...prev, opp.id])]);
-    if (opp.applicationUrl && /^https:\/\//i.test(opp.applicationUrl)) {
-      window.open(opp.applicationUrl, '_blank', 'noopener,noreferrer');
+    const safeUrl = getSafeExternalUrl(opp);
+    if (safeUrl) {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      setFeedbackBanner(`Opened external application link for "${opp.title || 'Opportunity'}".`);
+    } else {
+      setFeedbackBanner(`Interest recorded for "${opp.title || 'Opportunity'}".`);
     }
-    setFeedbackBanner(`Interest recorded for "${opp.title}".`);
     setTimeout(() => setFeedbackBanner(''), 4000);
   };
 
+  const visiblePool = useMemo(() => {
+    return includeExpired ? opportunities : opportunities.filter((opp) => !opp.isExpired);
+  }, [opportunities, includeExpired]);
+
   const enrichedOpportunities = useMemo(() => {
-    return opportunities.map((opp) => {
+    return visiblePool.map((opp) => {
       const reqSkills = Array.isArray(opp.skills)
         ? opp.skills
         : Array.isArray(opp.requiredSkills)
         ? opp.requiredSkills
         : [];
       const matchedSkills = reqSkills
-        .map((s) => s.toLowerCase())
+        .map((s) => String(s).toLowerCase())
         .filter((s) => studentSkills.includes(s));
       return { ...opp, skills: reqSkills, matchedSkills };
     });
-  }, [opportunities, studentSkills]);
+  }, [visiblePool, studentSkills]);
 
   const filteredOpportunities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -146,8 +207,9 @@ export default function OpportunityFeed() {
           (opp.title || '').toLowerCase().includes(q) ||
           (opp.organization || opp.organizationName || opp.orgName || '').toLowerCase().includes(q) ||
           (opp.description || '').toLowerCase().includes(q) ||
+          (opp.eligibility || '').toLowerCase().includes(q) ||
           (opp.source?.sourceName || '').toLowerCase().includes(q) ||
-          (opp.skills || []).some((s) => s.toLowerCase().includes(q))
+          (opp.skills || []).some((s) => String(s).toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
@@ -157,10 +219,23 @@ export default function OpportunityFeed() {
       });
   }, [enrichedOpportunities, viewTab, categoryFilter, savedIds, onlyMatched, searchQuery, sortBy]);
 
+  const paginatedOpportunities = useMemo(() => {
+    return filteredOpportunities.slice(0, visibleCount);
+  }, [filteredOpportunities, visibleCount]);
+
   const filterTabs = [
-    { id: 'all', label: 'All Opportunities', count: opportunities.length },
+    { id: 'all', label: 'All Opportunities', count: visiblePool.length },
     { id: 'saved', label: 'Saved', count: savedIds.length },
   ];
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setViewTab('all');
+    setCategoryFilter('all');
+    setOnlyMatched(false);
+    setIncludeExpired(false);
+    setVisibleCount(PAGE_SIZE);
+  };
 
   return (
     <div className="sd-shell">
@@ -214,6 +289,24 @@ export default function OpportunityFeed() {
               >
                 {onlyMatched ? '✓ Showing Skill Matches' : 'Filter by My Skills'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setIncludeExpired((prev) => !prev)}
+                className="sd-focusable"
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: `1px solid ${includeExpired ? '#FCA5A5' : 'var(--border)'}`,
+                  backgroundColor: includeExpired ? '#FEF2F2' : 'var(--white)',
+                  color: includeExpired ? '#B91C1C' : 'var(--dark-gray)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {includeExpired ? '✓ Including Expired' : 'Show Expired'}
+              </button>
             </div>
           }
         />
@@ -252,54 +345,144 @@ export default function OpportunityFeed() {
 
         {loading ? (
           <SubPageGridSkeleton count={6} />
+        ) : error ? (
+          <div
+            role="alert"
+            className="sd-card"
+            style={{
+              padding: '32px 24px',
+              textAlign: 'center',
+              borderColor: '#FECACA',
+              backgroundColor: '#FEF2F2',
+            }}
+          >
+            <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#991B1B' }}>
+              Unable to load opportunities
+            </h2>
+            <p style={{ margin: '8px auto 18px auto', fontSize: '13px', color: '#7F1D1D', maxWidth: '460px' }}>
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={loadFeed}
+              className="sd-focusable"
+              style={{
+                padding: '10px 18px',
+                borderRadius: '10px',
+                border: 'none',
+                backgroundColor: '#B91C1C',
+                color: '#FFFFFF',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Retry Loading
+            </button>
+          </div>
         ) : filteredOpportunities.length === 0 ? (
           <SubPageEmptyState
             title={
-              opportunities.length === 0
-                ? 'No published opportunities yet'
+              visiblePool.length === 0
+                ? 'No opportunities available right now'
                 : 'No opportunities match your filters'
             }
             description={
-              opportunities.length === 0
+              visiblePool.length === 0
                 ? 'Verified university societies and approved organizations have not posted active openings yet. Check back soon or start your own project team.'
-                : 'Try clearing your search query, resetting the category dropdown, or turning off the skill-match filter.'
+                : 'Try clearing your search query, resetting the category dropdown, or turning off active filters.'
             }
             primaryAction={
-              opportunities.length === 0
+              visiblePool.length === 0
                 ? { label: 'Create a Project Post', to: '/student/projects' }
                 : {
                     label: 'Clear All Filters',
-                    onClick: () => {
-                      setSearchQuery('');
-                      setViewTab('all');
-                      setCategoryFilter('all');
-                      setOnlyMatched(false);
-                    },
+                    onClick: resetAllFilters,
                   }
             }
             secondaryAction={{ label: 'Back to Dashboard', to: '/student-dashboard' }}
           />
         ) : (
-          <section
-            aria-label="Opportunities list"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-              gap: '18px',
-            }}
-          >
-            {filteredOpportunities.map((opp) => (
-              <OpportunityCard
-                key={opp.id}
-                opportunity={opp}
-                isSaved={savedIds.includes(opp.id)}
-                isApplied={appliedIds.includes(opp.id)}
-                matchedSkills={opp.matchedSkills}
-                onToggleSave={handleToggleSave}
-                onApply={handleApply}
-              />
-            ))}
-          </section>
+          <>
+            <section
+              aria-label="Opportunities list"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+                gap: '18px',
+              }}
+            >
+              {paginatedOpportunities.map((opp) => (
+                <OpportunityCard
+                  key={opp.id}
+                  opportunity={opp}
+                  isSaved={savedIds.includes(opp.id)}
+                  isApplied={appliedIds.includes(opp.id)}
+                  matchedSkills={opp.matchedSkills}
+                  onToggleSave={handleToggleSave}
+                  onApply={handleApply}
+                />
+              ))}
+            </section>
+
+            {/* Pagination Controls */}
+            <div
+              style={{
+                marginTop: '24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
+              <span style={{ fontSize: '12.5px', color: 'var(--gray)', fontWeight: 600 }}>
+                Showing {paginatedOpportunities.length} of {filteredOpportunities.length} opportunit
+                {filteredOpportunities.length === 1 ? 'y' : 'ies'}
+              </span>
+
+              <div style={{ display: 'flex', gap: '10px' }}>
+                {visibleCount < filteredOpportunities.length && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                    className="sd-focusable"
+                    style={{
+                      padding: '10px 18px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--white)',
+                      color: 'var(--dark-gray)',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Load More Opportunities
+                  </button>
+                )}
+                {visibleCount > PAGE_SIZE && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(PAGE_SIZE)}
+                    className="sd-focusable"
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--off-white)',
+                      color: 'var(--gray)',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Show Less
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </main>
 

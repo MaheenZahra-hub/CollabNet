@@ -5,9 +5,10 @@
 
 import { Router } from "express";
 import verifyToken from "../middleware/authMiddleware.js";
-import { requireOrganizationRole, requireAdminRole } from "../middleware/requireRole.js";
+import { requireAdminRole } from "../middleware/requireRole.js";
 import {
   getOpportunitiesHandler,
+  getOpportunityByIdHandler,
   createOpportunityHandler,
   updateOpportunityHandler,
 } from "../controllers/opportunityController.js";
@@ -16,6 +17,9 @@ const router = Router();
 
 // Student/public discovery: returns only verified, published, active opportunities
 router.get("/", getOpportunitiesHandler);
+
+// Student/public detail view: returns single verified, published opportunity
+router.get("/:id", getOpportunityByIdHandler);
 
 // Verified organizations or admins can submit/ingest opportunities (queued as pending/draft unless admin verifies)
 router.post(

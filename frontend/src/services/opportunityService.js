@@ -14,6 +14,25 @@ export async function fetchVerifiedOpportunities({ category = "all", includeExpi
   return Array.isArray(response.data?.data) ? response.data.data : [];
 }
 
+export async function fetchOpportunityById(opportunityId) {
+  if (!opportunityId) return null;
+
+  try {
+    const response = await api.get(`/opportunities/${encodeURIComponent(opportunityId)}`);
+    if (response.data?.data) {
+      return response.data.data;
+    }
+  } catch (err) {
+    // Fallback to list lookup if backend route isn't available or item is in feed cache
+    if (err?.response?.status && err.response.status !== 404) {
+      throw err;
+    }
+  }
+
+  const allItems = await fetchVerifiedOpportunities({ includeExpired: true });
+  return allItems.find((item) => String(item?.id) === String(opportunityId)) || null;
+}
+
 export async function createOpportunityRecord(payload) {
   const response = await api.post("/opportunities", payload);
   return response.data?.data;

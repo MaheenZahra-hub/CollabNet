@@ -1,12 +1,35 @@
+import { Link, useNavigate } from 'react-router-dom';
+
+function checkIsExpired(opportunity) {
+  if (typeof opportunity?.isExpired === 'boolean') return opportunity.isExpired;
+  if (!opportunity?.deadline) return false;
+  const parsed = Date.parse(opportunity.deadline);
+  return !Number.isNaN(parsed) && parsed < Date.now();
+}
+
+function formatDeadline(deadline) {
+  if (!deadline) return 'No deadline specified';
+  const parsed = Date.parse(deadline);
+  if (Number.isNaN(parsed)) return String(deadline);
+  return new Date(parsed).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export default function OpportunityCard({
-  opportunity,
+  opportunity = {},
   isSaved = false,
   isApplied = false,
   matchedSkills = [],
   onToggleSave,
   onApply,
 }) {
+  const navigate = useNavigate();
+
   const {
+    id,
     title,
     organization,
     organizationName,
@@ -14,7 +37,7 @@ export default function OpportunityCard({
     category,
     opportunityType,
     deadline,
-    location = 'Remote / Campus',
+    location,
     isRemote = false,
     eligibility = '',
     description,
@@ -22,18 +45,38 @@ export default function OpportunityCard({
     requiredSkills = [],
     source,
     verificationStatus,
-    isExpired = false,
   } = opportunity;
 
-  const displayOrg = organization || organizationName || orgName || 'Verified Organization';
-  const displayCategory = category || opportunityType || 'Opportunity';
-  const displaySkills = Array.isArray(skills) && skills.length > 0 ? skills : requiredSkills;
-  const displayLocation = isRemote ? `${location} (Remote)` : location;
-  const sourceLabel = source?.sourceName || null;
+  const isExpired = checkIsExpired(opportunity);
+  const displayTitle = title?.trim() || 'Untitled Opportunity';
+  const displayOrg =
+    organization?.trim() ||
+    organizationName?.trim() ||
+    orgName?.trim() ||
+    'Verified Organization';
+  const displayCategory = category?.trim() || opportunityType?.trim() || 'General';
+  const displaySkills =
+    Array.isArray(skills) && skills.length > 0
+      ? skills
+      : Array.isArray(requiredSkills)
+      ? requiredSkills
+      : [];
+  const baseLocation = location?.trim() || 'Location not specified';
+  const displayLocation = isRemote ? `${baseLocation} (Remote)` : baseLocation;
+  const sourceLabel = source?.sourceName?.trim() || null;
   const showVerifiedBadge = verificationStatus === 'verified' && !isExpired;
+  const detailPath = id ? `/student/opportunities/${encodeURIComponent(id)}` : null;
+
+  const handleCardClick = (e) => {
+    if (!detailPath) return;
+    // Ignore clicks on interactive children like buttons or links
+    if (e.target.closest('button, a')) return;
+    navigate(detailPath);
+  };
 
   return (
     <article
+      onClick={handleCardClick}
       className="sd-card sd-card-hover"
       style={{
         padding: '22px',
@@ -41,6 +84,8 @@ export default function OpportunityCard({
         flexDirection: 'column',
         justifyContent: 'space-between',
         gap: '16px',
+        cursor: detailPath ? 'pointer' : 'default',
+        opacity: isExpired ? 0.9 : 1,
       }}
     >
       <div>
@@ -115,7 +160,16 @@ export default function OpportunityCard({
             lineHeight: 1.35,
           }}
         >
-          {title}
+          {detailPath ? (
+            <Link
+              to={detailPath}
+              style={{ color: 'inherit', textDecoration: 'none' }}
+            >
+              {displayTitle}
+            </Link>
+          ) : (
+            displayTitle
+          )}
         </h3>
 
         <p
@@ -160,10 +214,10 @@ export default function OpportunityCard({
         )}
 
         {/* Required Skills */}
-        {Array.isArray(displaySkills) && displaySkills.length > 0 && (
+        {displaySkills.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '14px' }}>
             {displaySkills.map((skill) => {
-              const isMatch = matchedSkills.includes(skill.toLowerCase());
+              const isMatch = matchedSkills.includes(String(skill).toLowerCase());
               return (
                 <span
                   key={skill}
@@ -201,24 +255,48 @@ export default function OpportunityCard({
             justifyContent: 'space-between',
             alignItems: 'center',
             fontSize: '11.5px',
+            color: isExpired ? '#B91C1C' : 'var(--gray)',
+            gap: '8px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>{displayLocation}</span>
+          <span>Deadline: {formatDeadline(deadline)}</span>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '11px',
             color: 'var(--gray)',
             gap: '8px',
           }}
         >
-          <span>{displayLocation}</span>
-          {deadline && <span>Deadline: {deadline}</span>}
+          <span>{sourceLabel ? <>Source: <strong>{sourceLabel}</strong></> : 'Source: Not specified'}</span>
+          {detailPath && (
+            <Link
+              to={detailPath}
+              style={{
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: 'var(--blue)',
+                textDecoration: 'none',
+              }}
+            >
+              View Details →
+            </Link>
+          )}
         </div>
-
-        {sourceLabel && (
-          <div style={{ fontSize: '11px', color: 'var(--gray)' }}>
-            Source: <strong>{sourceLabel}</strong>
-          </div>
-        )}
 
         <div style={{ display: 'flex', gap: '8px' }}>
           <button
             type="button"
-            onClick={() => onApply?.(opportunity)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onApply?.(opportunity);
+            }}
             disabled={isApplied || isExpired}
             className="sd-focusable"
             style={{
@@ -238,7 +316,10 @@ export default function OpportunityCard({
 
           <button
             type="button"
-            onClick={() => onToggleSave?.(opportunity)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave?.(opportunity);
+            }}
             aria-label={isSaved ? 'Remove from saved' : 'Save opportunity'}
             className="sd-focusable"
             style={{
