@@ -1,29 +1,38 @@
 /**
  * @file routes.jsx
  * @description Centralized React Router configuration.
- * Maps both clean URLs and explicit feature paths for Student and AI Hub modules.
+ * Maps public auth routes, unified role-based onboarding, and protected Student/Organization workspaces.
  */
 
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
+import StudentLayout from './components/layout/StudentLayout';
 
 // Public Views
 import LandingPage from './features/student/pages/LandingPage';
 import AuthEntry from './features/auth/pages/AuthEntry';
+import Register from './features/auth/pages/Register';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
 import RegisterOrg from './features/auth/pages/RegisterOrg';
 import Login from './features/auth/pages/Login';
+import ForgotPassword from './features/auth/pages/ForgotPassword';
 
 // Protected Views
 import StudentDashboard from './features/student/pages/StudentDashboard';
 import OrgDashboard from './features/organization/pages/OrgDashboard';
 import CareerRoadmap from './features/ai-hub/pages/CareerRoadmap';
+import StudentProfile from './features/student/pages/StudentProfile';
 import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 import StudentOnboarding from './features/student/pages/StudentOnboarding';
 import AdminDashboard from './features/admin/pages/AdminDashboard';
+import MyProjects from './features/student/pages/MyProjects';
+import MyTeams from './features/student/pages/MyTeams';
+import OpportunityFeed from './features/student/pages/OpportunityFeed';
+import StudentNotifications from './features/student/pages/StudentNotifications';
+import StudentSettings from './features/student/pages/StudentSettings';
 
 export default function AppRoutes() {
   return (
@@ -31,42 +40,61 @@ export default function AppRoutes() {
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/auth" element={<AuthEntry />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/signup" element={<Register />} />
       <Route path="/register-student" element={<RegisterStudent />} />
       <Route path="/register-org" element={<RegisterOrg />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
 
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
-        {/* Student Workspace */}
+        {/* Student Workspace with Persistent Side Menu */}
         <Route element={<RoleBasedRoute allowedRoles={['student']} />}>
-        
-          {/* Student Onboarding */}
-          <Route path="/student-onboarding" element={<StudentOnboarding />} />
-          <Route path="/student/onboarding" element={<StudentOnboarding />} />
+          <Route element={<StudentLayout />}>
+            {/* Embedded Platform Overview (keeps Sidebar mounted on navbar anchor clicks) */}
+            <Route path="/student/explore" element={<LandingPage />} />
 
-          {/* Dashboard routes */}
-          <Route path="/student-dashboard" element={<StudentDashboard />} />
-          <Route path="/student/dashboard" element={<StudentDashboard />} />
+            {/* Student Onboarding */}
+            <Route path="/student-onboarding" element={<StudentOnboarding />} />
+            <Route path="/student/onboarding" element={<StudentOnboarding />} />
 
-          {/* Profile & Portfolio routes */}
-          <Route path="/student/profile" element={<StudentPortfolio />} />
-          <Route path="/student/portfolio" element={<StudentPortfolio />} />
+            {/* Dashboard routes */}
+            <Route path="/student-dashboard" element={<StudentDashboard />} />
+            <Route path="/student/dashboard" element={<StudentDashboard />} />
+            <Route path="/dashboard" element={<Navigate to="/student/dashboard" replace />} />
+            <Route path="/dashboard/projects" element={<Navigate to="/student/projects" replace />} />
 
-          {/* Teammate Discovery */}
-          <Route path="/student/discovery" element={<TeammateDiscovery />} />
+            {/* Student Sub-Pages */}
+            <Route path="/student/projects" element={<MyProjects />} />
+            <Route path="/student/teams" element={<MyTeams />} />
+            <Route path="/student/applications" element={<MyTeams />} />
+            <Route path="/student/opportunities" element={<OpportunityFeed />} />
+            <Route path="/student/notifications" element={<StudentNotifications />} />
+            <Route path="/student/settings" element={<StudentSettings />} />
 
-          {/* AI Career Roadmap (both short and descriptive paths) */}
-          <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
-          <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+            {/* Profile & Portfolio routes */}
+            <Route path="/student/profile" element={<StudentProfile />} />
+            <Route path="/profile/edit" element={<StudentProfile />} />
+            <Route path="/student/portfolio" element={<StudentPortfolio />} />
 
-          {/* AI Portfolio Builder (both short and descriptive paths) */}
-          <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
-          <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
+            {/* Teammate Discovery */}
+            <Route path="/student/discovery" element={<TeammateDiscovery />} />
+
+            {/* AI Career Roadmap (both short and descriptive paths) */}
+            <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
+            <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+
+            {/* AI Portfolio Builder (both short and descriptive paths) */}
+            <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
+            <Route path="/ai-hub/portfolio-builder" element={<PortfolioBuilder />} />
+          </Route>
         </Route>
 
         {/* Organization Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
           <Route path="/org-dashboard" element={<OrgDashboard />} />
+          <Route path="/org/dashboard" element={<OrgDashboard />} />
           <Route path="/org/profile" element={<RegisterOrg />} />
         </Route>
 

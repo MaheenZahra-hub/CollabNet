@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { getMyOrganizationApplication } from '../../../services/orgService';
-import { auth } from '../../../config/firebase';
-import { getStudentFirestoreDoc } from '../../../services/studentService';
 import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../utils/formValidation';
 
 const normalizeStatus = (status) => typeof status === 'string'
@@ -13,11 +11,18 @@ const normalizeStatus = (status) => typeof status === 'string'
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
+
+  const from = location.state?.from?.pathname
+    ? `${location.state.from.pathname}${location.state.from.search || ''}${location.state.from.hash || ''}`
+    : null;
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
   });
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -77,57 +82,69 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const role = await login(normalizeEmail(formData.email), formData.password);
+      const role = await login(normalizeEmail(formData.email), formData.password, rememberMe);
 
       if (role === 'admin') {
-        navigate('/admin-dashboard');
-      } else if (role === 'organization') {
-        try {
-          const application = await getMyOrganizationApplication();
-          const status = normalizeStatus(application?.data?.status);
-          if (status === 'approved') {
-            navigate('/org-dashboard');
-          } else if (status === 'pending') {
-            navigate('/register-org');
-          } else if (status === 'needs_changes') {
-            navigate('/register-org');
-          } else if (status === 'rejected') {
-            navigate('/register-org');
-          } else if (status === 'suspended') {
-            setError('Your organization account is suspended. Contact an administrator for assistance.');
-          } else {
-            navigate('/register-org');
-          }
-        } catch (applicationError) {
-          if (applicationError.status === 404) {
-            navigate('/register-org');
-          } else {
-            throw new Error('You are signed in, but your organization application status could not be checked. Please retry.', { cause: applicationError });
-          }
-        }
-      } else if (role === 'student') {
-        const uid = auth.currentUser?.uid;
-        const studentDoc = uid ? await getStudentFirestoreDoc(uid) : null;
-        if (studentDoc?.profileCompleted && Array.isArray(studentDoc?.skills) && studentDoc.skills.length >= 3) {
-          navigate('/student-dashboard');
-        } else {
-          navigate('/student-onboarding');
-        }
+        navigate(from || '/admin-dashboard', { replace: true });
+    } else if (role === 'organization') {
+  try {
+    const application = await getMyOrganizationApplication();
+    const status = normalizeStatus(application?.data?.status);
+
+    if (status === 'approved') {
+      const isOrgTarget =
+        from && (from.startsWith('/org') || from === '/register-org');
+
+      navigate(isOrgTarget ? from : '/org-dashboard', { replace: true });
+    } else if (status === 'pending') {
+      navigate('/pending-approval', { replace: true });
+    } else if (status === 'needs_changes' || status === 'rejected') {
+      navigate('/register-org', { replace: true });
+    } else if (status === 'suspended') {
+      setError('Your organization account is suspended. Contact an administrator for assistance.');
+    } else {
+      navigate('/register-org', { replace: true });
+    }
+  } catch (applicationError) {
+    if (applicationError.status === 404) {
+      navigate('/register-org', { replace: true });
+    } else {
+      throw new Error(
+        'You are signed in, but your organization application status could not be checked. Please retry.',
+        { cause: applicationError }
+      );
+    }
+  }
+}else if (role === 'student') {
+        const isStudentTarget =
+          from &&
+          !from.startsWith('/org') &&
+          !from.startsWith('/admin');
+        navigate(isStudentTarget ? from : '/student-dashboard', { replace: true });
       } else {
-        try {
-          const application = await getMyOrganizationApplication();
-          const status = normalizeStatus(application?.data?.status);
-          if (status === 'approved') navigate('/org-dashboard');
-          else if (status === 'pending') navigate('/register-org');
-          else if (status === 'needs_changes') navigate('/register-org');
-          else if (status === 'rejected') navigate('/register-org');
-          else if (status === 'suspended') setError('Your organization account is suspended. Contact an administrator for assistance.');
-          else navigate('/register-org');
-        } catch (applicationError) {
+      try {
+  const application = await getMyOrganizationApplication();
+  const status = normalizeStatus(application?.data?.status);
+
+  if (status === 'approved') {
+    navigate('/org-dashboard', { replace: true });
+  } else if (status === 'pending') {
+    navigate('/pending-approval', { replace: true });
+  } else if (status === 'needs_changes' || status === 'rejected') {
+    navigate('/register-org', { replace: true });
+  } else if (status === 'suspended') {
+    setError('Your organization account is suspended. Contact an administrator for assistance.');
+  } else {
+    navigate('/register-org', { replace: true });
+  }
+} catch (applicationError) {
           if (applicationError.status === 404) {
-            navigate('/register-org');
+            navigate('/register-org', { replace: true });
           } else {
-            throw new Error('You are signed in, but your application status could not be checked. Please retry.', { cause: applicationError });
+            throw new Error(
+              'You are signed in, but your application status could not be checked. Please retry.',
+              { cause: applicationError }
+            );
           }
         }
       }
@@ -226,6 +243,20 @@ export default function Login() {
               {fieldErrors.password
                 ? <small id="login-password-error" className="field-error">{fieldErrors.password}</small>
                 : <small id="login-password-guidance" className="form-hint">Enter the password associated with your account.</small>}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '16px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.95rem', color: '#475569' }}>
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                />
+                Remember Me
+              </label>
+              <Link to="/forgot-password" style={{ fontSize: '0.95rem', color: '#2563eb', textDecoration: 'none' }}>
+                Forgot Password?
+              </Link>
             </div>
 
             {!formIsValid && <p className="form-hint">Enter a valid email and password to continue.</p>}

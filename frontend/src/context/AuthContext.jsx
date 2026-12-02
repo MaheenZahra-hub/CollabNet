@@ -1,21 +1,23 @@
+/**
+ * @file AuthContext.jsx
+ * @description Global authentication provider managing Firebase session state, role claims, and Firestore role fallbacks.
+ */
+
 import { useState, useEffect } from 'react';
 import { onIdTokenChanged } from 'firebase/auth';
-import { auth } from '../config/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '../config/firebase';
 import { AuthContext } from './authContext';
-import { loginUser, logoutUser } from '../services/authService';
+import { loginUser, logoutUser, setAuthTokenStorage, clearAuthTokenStorage } from '../services/authService';
+import { getStudentFirestoreDoc } from '../services/studentService';
 
-/**
- * Authentication Context
- * Manages global user session, role, and auth status.
- * Supports both real Firebase auth subscriptions and local development states.
- */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [userRole, setUserRole] = useState(null);
+  const [studentProfile, setStudentProfile] = useState(null);
   const [loading, setLoading] = useState(Boolean(auth));
 
   useEffect(() => {
-    // If Firebase Auth is initialized, listen for live auth state changes
     if (auth) {
       const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
@@ -26,17 +28,38 @@ export function AuthProvider({ children }) {
           });
           try {
             const tokenResult = await firebaseUser.getIdTokenResult();
-            setUserRole(tokenResult.claims.role || null);
-            localStorage.setItem('token', tokenResult.token);
+            let resolvedRole = tokenResult.claims.role || null;
+
+            const studentDoc = await getStudentFirestoreDoc(firebaseUser.uid).catch(() => null);
+            if (studentDoc) {
+              setStudentProfile(studentDoc);
+              if (!resolvedRole) {
+                resolvedRole = studentDoc.role || 'student';
+              }
+            } else if (!resolvedRole && db) {
+              const orgSnap = await getDoc(doc(db, 'organizations', firebaseUser.uid)).catch(() => null);
+              if (orgSnap?.exists()) {
+                resolvedRole = orgSnap.data()?.role || 'organization';
+              }
+            }
+
+            const rememberMe = localStorage.getItem('authPersistence') === 'local';
+
+            setUserRole(resolvedRole);
+            setAuthTokenStorage(tokenResult.token, rememberMe);
           } catch (error) {
             console.error('Could not read Firebase ID token claims:', error);
+            await logoutUser().catch(() => {});
+            setUser(null);
             setUserRole(null);
-            localStorage.removeItem('token');
+            setStudentProfile(null);
+            clearAuthTokenStorage();
           }
         } else {
           setUser(null);
           setUserRole(null);
-          localStorage.removeItem('token');
+          setStudentProfile(null);
+          clearAuthTokenStorage();
         }
         setLoading(false);
       });
@@ -45,17 +68,24 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const login = async (email, password) => {
+  const updateStudentProfileState = (updatedFields) => {
+    setStudentProfile((prev) => ({ ...(prev || {}), ...updatedFields }));
+    if (updatedFields?.fullName) {
+      setUser((prev) => (prev ? { ...prev, displayName: updatedFields.fullName } : prev));
+    }
+  };
+
+  const login = async (email, password, rememberMe = false) => {
     setLoading(true);
     try {
-      const { user: firebaseUser, role, token } = await loginUser(email, password);
+      const { user: firebaseUser, role, token } = await loginUser(email, password, rememberMe);
       setUser({
         uid: firebaseUser.uid,
         email: firebaseUser.email,
         displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
       });
       setUserRole(role);
-      localStorage.setItem('token', token);
+      setAuthTokenStorage(token, rememberMe);
       return role;
     } finally {
       setLoading(false);
@@ -66,6 +96,8 @@ export function AuthProvider({ children }) {
     await logoutUser();
     setUser(null);
     setUserRole(null);
+    setStudentProfile(null);
+    clearAuthTokenStorage();
   };
 
   const refreshUserClaims = async () => {
@@ -75,20 +107,23 @@ export function AuthProvider({ children }) {
     }
 
     const tokenResult = await firebaseUser.getIdTokenResult(true);
+    const rememberMe = localStorage.getItem('authPersistence') === 'local';
     setUser({
       uid: firebaseUser.uid,
       email: firebaseUser.email,
       displayName: firebaseUser.displayName || firebaseUser.email || 'Member',
     });
     setUserRole(tokenResult.claims.role || null);
-    localStorage.setItem('token', tokenResult.token);
+    setAuthTokenStorage(tokenResult.token, rememberMe);
     return tokenResult.claims.role || null;
   };
 
   const value = {
     user,
-    currentUser: user, // Alias so both useAuth().user and useAuth().currentUser work smoothly
+    currentUser: user,
     userRole,
+    studentProfile,
+    updateStudentProfileState,
     loading,
     login,
     logout,

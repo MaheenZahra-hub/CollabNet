@@ -16,6 +16,16 @@ export const registerStudent = async (req, res) => {
     const university = typeof req.body?.university === 'string'
       ? req.body.university.trim().replace(/\s+/g, ' ')
       : '';
+
+    // Optional onboarding fields if submitted via unified registration flow
+    const degree = typeof req.body?.degree === 'string' ? req.body.degree.trim().replace(/\s+/g, ' ') : '';
+    const semester = typeof req.body?.semester === 'string' ? req.body.semester.trim().replace(/\s+/g, ' ') : '';
+    const graduationYear = req.body?.graduationYear ? Number(req.body.graduationYear) : '';
+    const bio = typeof req.body?.bio === 'string' ? req.body.bio.trim().slice(0, 250) : '';
+    const skills = Array.isArray(req.body?.skills)
+      ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 25)
+      : [];
+
     const errors = [];
     const validPersonName = /^[\p{L}\p{M}]+(?:[ .'\u2019\u02BC\-\u2010\u2011][\p{L}\p{M}]+)*\.?$/u.test(name);
 
@@ -56,15 +66,20 @@ export const registerStudent = async (req, res) => {
     // 2. Set role claim
     await auth.setCustomUserClaims(userRecord.uid, { role: 'student' });
 
-    // 3. Create document in Firestore collection 'students' with document ID = userRecord.uid
+    // 3. Create document in Firestore collection 'students' with explicit role attribute
     await db.collection('students').doc(userRecord.uid).set({
+      uid: userRecord.uid,
+      role: 'student',
       fullName: name,
-      email: email,
-      university: university,
-      degree: '', 
-      gradYear: '',
-      bio: '',
-      skills: [],
+      name,
+      email,
+      university,
+      degree,
+      semester,
+      graduationYear,
+      gradYear: graduationYear ? String(graduationYear) : '',
+      bio,
+      skills,
       createdAt: new Date().toISOString(),
     });
 
@@ -72,6 +87,7 @@ export const registerStudent = async (req, res) => {
       success: true,
       message: 'Student account created successfully.',
       uid: userRecord.uid,
+      role: 'student',
     });
   } catch (error) {
     console.error('Error during student registration:', error);
