@@ -5,6 +5,9 @@ import verifyToken from "../middleware/authMiddleware.js";
 import { getMatches } from "../controllers/matchController.js";
 import {
   generateRoadmap,
+  getMyRoadmaps,
+  getRoadmapById,
+  updateRoadmapProgressController,
   recommendCareerDomains,
 } from "../controllers/roadmapController.js";
 
@@ -27,6 +30,9 @@ router.use(aiLimiter);
 
 // AI endpoints
 router.post("/match", verifyToken, getMatches);
+router.get("/roadmaps", verifyToken, getMyRoadmaps);
+router.get("/roadmap/:id", verifyToken, getRoadmapById);
+router.patch("/roadmap/:id/progress", verifyToken, updateRoadmapProgressController);
 router.post("/roadmap", verifyToken, generateRoadmap);
 router.post("/career-recommendations", verifyToken, recommendCareerDomains);
 
