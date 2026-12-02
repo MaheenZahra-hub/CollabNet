@@ -10,6 +10,10 @@ import {
   updateRoadmapProgressController,
   recommendCareerDomains,
 } from "../controllers/roadmapController.js";
+import {
+  generateBioDraft,
+  generateProjectDescriptionDraft,
+} from "../controllers/portfolioController.js";
 
 const router = express.Router();
 
@@ -35,5 +39,7 @@ router.get("/roadmap/:id", verifyToken, getRoadmapById);
 router.patch("/roadmap/:id/progress", verifyToken, updateRoadmapProgressController);
 router.post("/roadmap", verifyToken, generateRoadmap);
 router.post("/career-recommendations", verifyToken, recommendCareerDomains);
+router.post("/portfolio/bio", verifyToken, generateBioDraft);
+router.post("/portfolio/project-description", verifyToken, generateProjectDescriptionDraft);
 
 export default router;

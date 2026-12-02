@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
@@ -16,6 +15,10 @@ import {
   PORTFOLIO_SECTION_KEYS,
   buildPortfolioFromProfile,
 } from '../../../models/studentModels';
+import {
+  generatePortfolioBioDraft,
+  generatePortfolioProjectDescriptionDraft,
+} from '../../../services/aiService';
 import SubPageHeader from '../../student/components/SubPageHeader';
 import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
 
@@ -57,6 +60,12 @@ export default function PortfolioBuilder() {
   const [newItems, setNewItems] = useState(EMPTY_DRAFTS);
   const [editingKey, setEditingKey] = useState('');
   const [editingDraft, setEditingDraft] = useState(null);
+
+  // Draft generation states (kept strictly in local state until student saves portfolio)
+  const [generatingBio, setGeneratingBio] = useState(false);
+  const [hasBioDraft, setHasBioDraft] = useState(false);
+  const [generatingProjectKey, setGeneratingProjectKey] = useState('');
+  const [generatedProjectKeys, setGeneratedProjectKeys] = useState({});
 
   useEffect(() => {
     let mounted = true;
@@ -154,6 +163,114 @@ export default function PortfolioBuilder() {
       sections: freshFromProfile.sections,
     }));
     setStatusMessage('Imported available details from your student profile. Save to persist.');
+  };
+
+  const handleGenerateBioDraft = async () => {
+    if (!portfolio || generatingBio) return;
+    setErrorMessage('');
+    setStatusMessage('');
+    setGeneratingBio(true);
+
+    try {
+      const skillNames = [
+        ...(Array.isArray(profile?.skills) ? profile.skills : []),
+        ...((portfolio.sections?.skills || []).map((s) => s?.name).filter(Boolean)),
+      ];
+      const highlightNotes = [
+        ...((portfolio.sections?.experience || [])
+          .map((e) => [e?.role, e?.organization, e?.description].filter(Boolean).join(' - '))
+          .filter(Boolean)),
+        ...((portfolio.sections?.achievements || [])
+          .map((a) => [a?.title, a?.issuerOrEvent].filter(Boolean).join(' - '))
+          .filter(Boolean)),
+      ];
+
+      const result = await generatePortfolioBioDraft({
+        fullName: profile?.fullName || profile?.name || activeUser?.displayName || '',
+        degree: profile?.degree || '',
+        university: profile?.university || '',
+        semester: profile?.semester || '',
+        graduationYear: profile?.graduationYear || '',
+        skills: skillNames,
+        interests: Array.isArray(profile?.interests) ? profile.interests : [],
+        highlights: highlightNotes,
+      });
+
+      if (!result?.draft) {
+        throw new Error('No bio draft was returned.');
+      }
+
+      setPortfolio((prev) => ({
+        ...prev,
+        summary: result.draft,
+      }));
+      setHasBioDraft(true);
+
+      const warningText = Array.isArray(result.warnings) && result.warnings[0]
+        ? ` ${result.warnings[0]}`
+        : '';
+      setStatusMessage(
+        `Bio draft generated. Review or edit it, then click Save Portfolio to keep changes.${warningText}`
+      );
+    } catch (err) {
+      console.error('Failed to generate bio draft:', err);
+      setErrorMessage(err?.message || 'Could not generate bio draft.');
+    } finally {
+      setGeneratingBio(false);
+    }
+  };
+
+  const handleGenerateProjectDescDraft = async ({
+    key,
+    title,
+    role = '',
+    techStack = [],
+    existingDescription = '',
+    onApplyDraft,
+  }) => {
+    if (generatingProjectKey) return;
+    const trimmedTitle = String(title || '').trim();
+    if (!trimmedTitle) {
+      setErrorMessage('Enter a project title first before generating a description.');
+      return;
+    }
+
+    setErrorMessage('');
+    setStatusMessage('');
+    setGeneratingProjectKey(key);
+
+    try {
+      const facts = [];
+      if (role) facts.push(`Role: ${role}`);
+      if (existingDescription.trim()) facts.push(`Notes: ${existingDescription.trim()}`);
+
+      const result = await generatePortfolioProjectDescriptionDraft({
+        title: trimmedTitle,
+        role,
+        techStack,
+        facts,
+        existingDescription,
+      });
+
+      if (!result?.draft) {
+        throw new Error('No project description draft was returned.');
+      }
+
+      onApplyDraft(result.draft);
+      setGeneratedProjectKeys((prev) => ({ ...prev, [key]: true }));
+
+      const warningText = Array.isArray(result.warnings) && result.warnings[0]
+        ? ` ${result.warnings[0]}`
+        : '';
+      setStatusMessage(
+        `Project description draft generated. Edit as needed and click Save Portfolio to save.${warningText}`
+      );
+    } catch (err) {
+      console.error('Failed to generate project description draft:', err);
+      setErrorMessage(err?.message || 'Could not generate project description draft.');
+    } finally {
+      setGeneratingProjectKey('');
+    }
   };
 
   const handleAddItem = (sectionKey) => {
@@ -262,6 +379,13 @@ export default function PortfolioBuilder() {
       ...prev,
       [sectionKey]: { ...EMPTY_DRAFTS[sectionKey] },
     }));
+    if (sectionKey === 'projects') {
+      setGeneratedProjectKeys((prev) => {
+        const next = { ...prev };
+        delete next.new;
+        return next;
+      });
+    }
   };
 
   const startEditing = (sectionKey, item) => {
@@ -361,6 +485,13 @@ export default function PortfolioBuilder() {
           const isEditing = editingKey === `${sectionKey}:${item.id}`;
 
           if (isEditing && editingDraft) {
+            const editGenKey = `edit:${item.id}`;
+            const isGeneratingEditDesc = generatingProjectKey === editGenKey;
+            const editTechStack = (editingDraft.techStackText || '')
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean);
+
             return (
               <div
                 key={item.id}
@@ -537,6 +668,31 @@ export default function PortfolioBuilder() {
                         setEditingDraft((d) => ({ ...d, techStackText: e.target.value }))
                       }
                     />
+                    <div>
+                      <button
+                        type="button"
+                        disabled={isGeneratingEditDesc}
+                        onClick={() =>
+                          handleGenerateProjectDescDraft({
+                            key: editGenKey,
+                            title: editingDraft.title,
+                            role: editingDraft.role,
+                            techStack: editTechStack,
+                            existingDescription: editingDraft.description,
+                            onApplyDraft: (draftText) =>
+                              setEditingDraft((d) => ({ ...d, description: draftText })),
+                          })
+                        }
+                        className="btn btn-outline"
+                        style={{ padding: '5px 11px', fontSize: '12px', cursor: 'pointer' }}
+                      >
+                        {isGeneratingEditDesc
+                          ? 'Generating...'
+                          : generatedProjectKeys[editGenKey]
+                          ? 'Regenerate Description'
+                          : 'Generate Description'}
+                      </button>
+                    </div>
                   </>
                 )}
 
@@ -691,6 +847,12 @@ export default function PortfolioBuilder() {
         [sectionKey]: { ...prev[sectionKey], [field]: val },
       }));
 
+    const isGeneratingNewProject = generatingProjectKey === 'new';
+    const newProjectTechStack = (draft?.techStackText || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
     return (
       <div
         style={{
@@ -820,7 +982,7 @@ export default function PortfolioBuilder() {
           </>
         )}
 
-        <div>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => handleAddItem(sectionKey)}
@@ -829,6 +991,31 @@ export default function PortfolioBuilder() {
           >
             + Add {SECTION_LABELS[sectionKey]}
           </button>
+
+          {sectionKey === 'projects' && (
+            <button
+              type="button"
+              disabled={isGeneratingNewProject}
+              onClick={() =>
+                handleGenerateProjectDescDraft({
+                  key: 'new',
+                  title: draft.title,
+                  role: draft.role,
+                  techStack: newProjectTechStack,
+                  existingDescription: draft.description,
+                  onApplyDraft: (draftText) => updateDraft('description', draftText),
+                })
+              }
+              className="btn btn-outline"
+              style={{ padding: '7px 14px', fontSize: '12px', cursor: 'pointer' }}
+            >
+              {isGeneratingNewProject
+                ? 'Generating...'
+                : generatedProjectKeys.new
+                ? 'Regenerate Description'
+                : 'Generate Description'}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -929,7 +1116,32 @@ export default function PortfolioBuilder() {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="pf-doc-summary">Portfolio Summary</label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '6px',
+                    }}
+                  >
+                    <label htmlFor="pf-doc-summary" style={{ margin: 0 }}>
+                      Portfolio Summary
+                    </label>
+                    <button
+                      type="button"
+                      disabled={generatingBio}
+                      onClick={handleGenerateBioDraft}
+                      className="btn btn-outline"
+                      style={{ padding: '5px 11px', fontSize: '12px', cursor: 'pointer' }}
+                    >
+                      {generatingBio
+                        ? 'Generating...'
+                        : hasBioDraft
+                        ? 'Regenerate Bio'
+                        : 'Generate Bio'}
+                    </button>
+                  </div>
                   <textarea
                     id="pf-doc-summary"
                     rows={3}
