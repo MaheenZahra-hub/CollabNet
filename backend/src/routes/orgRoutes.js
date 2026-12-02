@@ -32,5 +32,9 @@ router.get('/directory', verifyToken, requireStudentRole, orgController.listOrga
 router.get('/profile', verifyToken, requireApprovedOrganizationRole, orgController.getOrganizationProfile);
 router.post('/register', registrationLimiter, orgController.registerOrganizationAccount);
 router.post('/profile', verifyToken, requireApprovedOrganizationRole, orgController.createOrUpdateOrganizationProfile);
+router.get('/events', verifyToken, requireApprovedOrganizationRole, orgController.listOrganizationEvents);
+router.post('/events', verifyToken, requireApprovedOrganizationRole, orgController.createOrganizationEvent);
+router.put('/events/:id', verifyToken, requireApprovedOrganizationRole, orgController.updateOrganizationEvent);
+router.delete('/events/:id', verifyToken, requireApprovedOrganizationRole, orgController.deleteOrganizationEvent);
 
 export default router;

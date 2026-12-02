@@ -436,7 +436,6 @@ export const submitOrganizationApplication = async (req, res) => {
   }
 };
 
-
 export const getMyOrganizationApplication = async (req, res) => {
   try {
     const uid = req.user?.uid;
@@ -605,7 +604,7 @@ export const registerOrganizationAccount = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      data: { uid: userRecord.uid, role: 'organization' },
+      data: { uid: userRecord.uid },
     });
   } catch (error) {
     if (userRecord?.uid) {
@@ -654,7 +653,6 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
 
     const profileToSave = {
       uid: orgUid,
-      role: 'organization',
       ...payload,
       socialLinks: {
         ...(existingProfile.socialLinks || {}),
@@ -669,7 +667,6 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
     return res.status(existingSnapshot.exists ? 200 : 201).json({
       success: true,
       created: !existingSnapshot.exists,
-      role: 'organization',
       message: existingSnapshot.exists ? 'Organization profile updated successfully.' : 'Organization profile created successfully.',
     });
   } catch (error) {
@@ -687,5 +684,161 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
       success: false,
       error: error.message || 'Unable to save organization profile.',
     });
+  }
+};
+
+const normalizeEventText = (value, maxLength) => {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLength);
+};
+
+const buildOrganizationEventPayload = (body = {}) => {
+  const title = normalizeEventText(body.title, 120);
+  const description = normalizeEventText(body.description, 3000);
+  const category = normalizeEventText(body.category, 60);
+  const statusInput = normalizeEventText(body.status, 20).toLowerCase();
+  const status = ['draft', 'published', 'active', 'closed', 'archived'].includes(statusInput)
+    ? statusInput
+    : 'draft';
+  const skills = Array.isArray(body.skills)
+    ? [...new Set(body.skills.map((skill) => normalizeEventText(skill, 40)).filter(Boolean))].slice(0, 25)
+    : [];
+
+  const errors = [];
+  if (title.length < 3) errors.push('Title must be at least 3 characters.');
+  if (description.length < 10) errors.push('Description must be at least 10 characters.');
+  if (!category) errors.push('Category is required.');
+  if (body.status !== undefined && !['draft', 'published', 'active', 'closed', 'archived'].includes(statusInput)) {
+    errors.push('Status must be draft, published, active, closed, or archived.');
+  }
+  if (body.skills !== undefined && !Array.isArray(body.skills)) {
+    errors.push('Skills must be provided as an array.');
+  }
+
+  const eventDate = body.eventDate == null || body.eventDate === '' ? null : normalizeEventText(body.eventDate, 30);
+  if (eventDate) {
+    const parsed = new Date(eventDate);
+    if (Number.isNaN(parsed.getTime())) errors.push('Event date must be a valid date.');
+  }
+
+  if (errors.length) {
+    const error = new Error('Validation failed');
+    error.validationErrors = errors;
+    throw error;
+  }
+
+  return {
+    title,
+    description,
+    category,
+    skills,
+    eventDate,
+    status,
+  };
+};
+
+export const listOrganizationEvents = async (req, res) => {
+  try {
+    const snapshot = await db.collection('events')
+      .where('ownerUid', '==', req.user.uid)
+      .get();
+
+    const events = snapshot.docs
+      .map((document) => ({ id: document.id, ...document.data() }))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+
+    return res.status(200).json({ success: true, data: events });
+  } catch (error) {
+    console.error('Error listing organization events:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load organization events.' });
+  }
+};
+
+export const createOrganizationEvent = async (req, res) => {
+  try {
+    const profileSnapshot = await db.collection('organizations').doc(req.user.uid).get();
+    const profile = profileSnapshot.exists ? profileSnapshot.data() : {};
+    const payload = buildOrganizationEventPayload(req.body);
+    const now = admin.firestore.FieldValue.serverTimestamp();
+
+    const eventRef = db.collection('events').doc();
+    await eventRef.set({
+      ...payload,
+      ownerUid: req.user.uid,
+      organization: profile.organizationName || '',
+      orgName: profile.organizationName || '',
+      role: 'organization',
+      createdAt: now,
+      updatedAt: now,
+      publishedAt: ['published', 'active'].includes(payload.status) ? now : null,
+    });
+
+    return res.status(201).json({ success: true, data: { id: eventRef.id, ...payload } });
+  } catch (error) {
+    if (error.validationErrors) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please fix the highlighted validation issues.',
+        validationErrors: error.validationErrors,
+      });
+    }
+    console.error('Error creating organization event:', error);
+    return res.status(500).json({ success: false, error: 'Unable to create organization event.' });
+  }
+};
+
+export const updateOrganizationEvent = async (req, res) => {
+  try {
+    const eventRef = db.collection('events').doc(req.params.id);
+    const snapshot = await eventRef.get();
+    if (!snapshot.exists) {
+      return res.status(404).json({ success: false, error: 'Event not found.' });
+    }
+    if (snapshot.data().ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, error: 'You cannot modify another organization\'s event.' });
+    }
+
+    const payload = buildOrganizationEventPayload(req.body);
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    await eventRef.set({
+      ...payload,
+      updatedAt: now,
+      ...(snapshot.data().publishedAt ? {} : (
+        ['published', 'active'].includes(payload.status)
+          ? { publishedAt: now }
+          : {}
+      )),
+    }, { merge: true });
+
+    return res.status(200).json({ success: true, data: { id: snapshot.id, ...payload } });
+  } catch (error) {
+    if (error.validationErrors) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please fix the highlighted validation issues.',
+        validationErrors: error.validationErrors,
+      });
+    }
+    console.error('Error updating organization event:', error);
+    return res.status(500).json({ success: false, error: 'Unable to update organization event.' });
+  }
+};
+
+export const deleteOrganizationEvent = async (req, res) => {
+  try {
+    const eventRef = db.collection('events').doc(req.params.id);
+    const snapshot = await eventRef.get();
+    if (!snapshot.exists) {
+      return res.status(404).json({ success: false, error: 'Event not found.' });
+    }
+    if (snapshot.data().ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, error: 'You cannot modify another organization\'s event.' });
+    }
+
+    await eventRef.delete();
+    return res.status(200).json({ success: true, message: 'Event deleted.' });
+  } catch (error) {
+    console.error('Error deleting organization event:', error);
+    return res.status(500).json({ success: false, error: 'Unable to delete organization event.' });
   }
 };

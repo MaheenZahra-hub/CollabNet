@@ -30,6 +30,23 @@
 .od-main h3,
 .od-main p { margin: 0; }
 
+.od-input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  color: #0f172a;
+  background: #fff;
+}
+
+.od-input:focus {
+  outline: 3px solid #93c5fd;
+  border-color: #2563eb;
+}
+
 .od-stack {
   display: flex;
   flex-direction: column;
