@@ -16,12 +16,23 @@ const EVENTS_COLLECTION = 'events';
  * Fetches published opportunities/events from Firestore.
  */
 export const getOpportunitiesFeed = async () => {
+  const eventsQuery = query(
+    collection(db, EVENTS_COLLECTION),
+    where('status', 'in', ['published', 'active']),
+    orderBy('createdAt', 'desc')
+  );
+
   try {
-    const q = query(collection(db, EVENTS_COLLECTION), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
+    const snap = await getDocs(eventsQuery);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch {
-    const snap = await getDocs(collection(db, EVENTS_COLLECTION));
+  } catch (error) {
+    // Fallback without ordering, but retain the security-compatible filter.
+    const fallbackQuery = query(
+      collection(db, EVENTS_COLLECTION),
+      where('status', 'in', ['published', 'active'])
+    );
+
+    const snap = await getDocs(fallbackQuery);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 };

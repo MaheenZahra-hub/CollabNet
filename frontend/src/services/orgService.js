@@ -46,3 +46,19 @@ export function submitOrganizationApplication(profileData) {
 export function getMyOrganizationApplication() {
   return request(() => api.get('/organizations/applications/me'));
 }
+
+export function getOrganizationEvents() {
+  return request(() => api.get('/organizations/events'));
+}
+
+export function createOrganizationEvent(eventData) {
+  return request(() => api.post('/organizations/events', eventData));
+}
+
+export function updateOrganizationEvent(eventId, eventData) {
+  return request(() => api.put(`/organizations/events/${eventId}`, eventData));
+}
+
+export function deleteOrganizationEvent(eventId) {
+  return request(() => api.delete(`/organizations/events/${eventId}`));
+}
