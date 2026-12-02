@@ -9,15 +9,28 @@ export default function OpportunityCard({
   const {
     title,
     organization,
+    organizationName,
     orgName,
-    category = 'Opportunity',
+    category,
+    opportunityType,
     deadline,
     location = 'Remote / Campus',
+    isRemote = false,
+    eligibility = '',
     description,
     skills = [],
+    requiredSkills = [],
+    source,
+    verificationStatus,
+    isExpired = false,
   } = opportunity;
 
-  const displayOrg = organization || orgName || 'Verified Organization';
+  const displayOrg = organization || organizationName || orgName || 'Verified Organization';
+  const displayCategory = category || opportunityType || 'Opportunity';
+  const displaySkills = Array.isArray(skills) && skills.length > 0 ? skills : requiredSkills;
+  const displayLocation = isRemote ? `${location} (Remote)` : location;
+  const sourceLabel = source?.sourceName || null;
+  const showVerifiedBadge = verificationStatus === 'verified' && !isExpired;
 
   return (
     <article
@@ -31,17 +44,51 @@ export default function OpportunityCard({
       }}
     >
       <div>
-        {/* Category & Match Badges */}
+        {/* Category & Status Badges */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '8px',
             marginBottom: '12px',
           }}
         >
-          <span className="sd-badge sd-badge-blue">{category}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span className="sd-badge sd-badge-blue">{displayCategory}</span>
+            {showVerifiedBadge && (
+              <span
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  backgroundColor: '#EFF6FF',
+                  color: '#1D4ED8',
+                  border: '1px solid #BFDBFE',
+                }}
+              >
+                Verified
+              </span>
+            )}
+            {isExpired && (
+              <span
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  backgroundColor: '#FEF2F2',
+                  color: '#B91C1C',
+                  border: '1px solid #FECACA',
+                }}
+              >
+                Expired
+              </span>
+            )}
+          </div>
+
           {matchedSkills.length > 0 && (
             <span
               style={{
@@ -99,10 +146,23 @@ export default function OpportunityCard({
           </p>
         )}
 
+        {eligibility && (
+          <p
+            style={{
+              margin: '8px 0 0 0',
+              fontSize: '12px',
+              color: 'var(--dark-gray)',
+              lineHeight: 1.45,
+            }}
+          >
+            <strong>Eligibility:</strong> {eligibility}
+          </p>
+        )}
+
         {/* Required Skills */}
-        {Array.isArray(skills) && skills.length > 0 && (
+        {Array.isArray(displaySkills) && displaySkills.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '14px' }}>
-            {skills.map((skill) => {
+            {displaySkills.map((skill) => {
               const isMatch = matchedSkills.includes(skill.toLowerCase());
               return (
                 <span
@@ -126,7 +186,15 @@ export default function OpportunityCard({
       </div>
 
       {/* Metadata + Actions */}
-      <div style={{ paddingTop: '14px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div
+        style={{
+          paddingTop: '14px',
+          borderTop: '1px solid #F1F5F9',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
         <div
           style={{
             display: 'flex',
@@ -137,29 +205,35 @@ export default function OpportunityCard({
             gap: '8px',
           }}
         >
-          <span>{location}</span>
+          <span>{displayLocation}</span>
           {deadline && <span>Deadline: {deadline}</span>}
         </div>
+
+        {sourceLabel && (
+          <div style={{ fontSize: '11px', color: 'var(--gray)' }}>
+            Source: <strong>{sourceLabel}</strong>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: '8px' }}>
           <button
             type="button"
             onClick={() => onApply?.(opportunity)}
-            disabled={isApplied}
+            disabled={isApplied || isExpired}
             className="sd-focusable"
             style={{
               flex: 1,
               padding: '9px 14px',
               borderRadius: '10px',
               border: 'none',
-              backgroundColor: isApplied ? '#E2E8F0' : 'var(--blue)',
-              color: isApplied ? '#475569' : '#FFFFFF',
+              backgroundColor: isApplied || isExpired ? '#E2E8F0' : 'var(--blue)',
+              color: isApplied || isExpired ? '#475569' : '#FFFFFF',
               fontSize: '12.5px',
               fontWeight: 700,
-              cursor: isApplied ? 'default' : 'pointer',
+              cursor: isApplied || isExpired ? 'default' : 'pointer',
             }}
           >
-            {isApplied ? 'Interest Submitted' : 'Apply / Express Interest'}
+            {isExpired ? 'Expired' : isApplied ? 'Interest Submitted' : 'Apply / Express Interest'}
           </button>
 
           <button
