@@ -682,12 +682,13 @@ if (shouldCreateAccount) {
     throw new Error(
       'This application was rejected. Contact an administrator before resubmitting.'
     );
-  } else if (status === 'suspended') {
-    throw new Error('This organization account is suspended.');
-  } else {
-    throw new Error('Your organization application status could not be verified.');
-  }
-}catch (error) {
+        } else if (status === 'suspended') {
+        throw new Error('This organization account is suspended.');
+      } else {
+        throw new Error('Your organization application status could not be verified.');
+      }
+    }
+  } catch (error) {
       const emailAlreadyExists =
         error?.code === "auth/email-already-in-use" || error?.status === 409;
       const signInRecoveryNeeded = registrationCreated && !signInCompleted;
