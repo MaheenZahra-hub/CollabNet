@@ -4,37 +4,22 @@ import {
   doc,
   setDoc,
   deleteDoc,
-  query,
-  orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
-
-const EVENTS_COLLECTION = 'events';
+import api from './api';
 
 /**
- * Fetches published opportunities/events from Firestore.
+ * Fetches published opportunities/events through the server-side availability check.
  */
 export const getOpportunitiesFeed = async () => {
-  const eventsQuery = query(
-    collection(db, EVENTS_COLLECTION),
-    where('status', 'in', ['published', 'active']),
-    orderBy('createdAt', 'desc')
-  );
+  const response = await api.get('/organizations/events/discovery');
+  return Array.isArray(response.data?.data) ? response.data.data : [];
+};
 
-  try {
-    const snap = await getDocs(eventsQuery);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch (error) {
-    // Fallback without ordering, but retain the security-compatible filter.
-    const fallbackQuery = query(
-      collection(db, EVENTS_COLLECTION),
-      where('status', 'in', ['published', 'active'])
-    );
-
-    const snap = await getDocs(fallbackQuery);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  }
+export const getOpportunityApplicationUrl = async (opportunityId) => {
+  const response = await api.get(`/organizations/events/${opportunityId}/application`);
+  return response.data?.data?.applicationUrl;
 };
 
 /**

@@ -32,6 +32,8 @@ router.get('/directory', verifyToken, requireStudentRole, orgController.listOrga
 router.get('/profile', verifyToken, requireApprovedOrganizationRole, orgController.getOrganizationProfile);
 router.post('/register', registrationLimiter, orgController.registerOrganizationAccount);
 router.post('/profile', verifyToken, requireApprovedOrganizationRole, orgController.createOrUpdateOrganizationProfile);
+router.get('/events/discovery', verifyToken, requireStudentRole, orgController.listPublishedOrganizationEvents);
+router.get('/events/:id/application', verifyToken, requireStudentRole, orgController.getOpportunityApplication);
 router.get('/events', verifyToken, requireApprovedOrganizationRole, orgController.listOrganizationEvents);
 router.post('/events', verifyToken, requireApprovedOrganizationRole, orgController.createOrganizationEvent);
 router.put('/events/:id', verifyToken, requireApprovedOrganizationRole, orgController.updateOrganizationEvent);

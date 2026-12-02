@@ -6,6 +6,11 @@
 
 import { auth, db, admin } from '../config/firebaseAdmin.js';
 import { updateOrganizationStatus as applyAuditedOrganizationStatus } from './adminController.js';
+import {
+  buildOrganizationEventPayload,
+  isOpportunityOpen,
+} from '../utils/organizationEvent.js';
+import { expireDueOrganizationEvents } from '../services/organizationEventExpiration.js';
 
 const allowedCategories = [
   'Tech Club',
@@ -28,6 +33,35 @@ const allowedFocusAreas = [
   'Design',
   'Innovation',
 ];
+
+const serializeOrganizationEvent = (document) => {
+  const event = { id: document.id, ...document.data() };
+  for (const field of [
+    'startDate',
+    'endDate',
+    'eventDate',
+    'applicationDeadline',
+    'deadline',
+    'createdAt',
+    'updatedAt',
+    'publishedAt',
+    'expiredAt',
+  ]) {
+    if (event[field] && typeof event[field].toDate === 'function') {
+      event[field] = event[field].toDate().toISOString();
+    }
+  }
+  return event;
+};
+
+const eventTimestamp = (value) => {
+  if (value && typeof value.toDate === 'function') return value.toDate().getTime();
+  if (typeof value === 'string') {
+    const parsed = new Date(value).getTime();
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+};
 
 const normalizeText = (value) => (typeof value === 'string' ? value.trim() : '');
 
@@ -687,65 +721,16 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
   }
 };
 
-const normalizeEventText = (value, maxLength) => {
-  if (typeof value !== 'string') return '';
-  return value.trim().slice(0, maxLength);
-};
-
-const buildOrganizationEventPayload = (body = {}) => {
-  const title = normalizeEventText(body.title, 120);
-  const description = normalizeEventText(body.description, 3000);
-  const category = normalizeEventText(body.category, 60);
-  const statusInput = normalizeEventText(body.status, 20).toLowerCase();
-  const status = ['draft', 'published', 'active', 'closed', 'archived'].includes(statusInput)
-    ? statusInput
-    : 'draft';
-  const skills = Array.isArray(body.skills)
-    ? [...new Set(body.skills.map((skill) => normalizeEventText(skill, 40)).filter(Boolean))].slice(0, 25)
-    : [];
-
-  const errors = [];
-  if (title.length < 3) errors.push('Title must be at least 3 characters.');
-  if (description.length < 10) errors.push('Description must be at least 10 characters.');
-  if (!category) errors.push('Category is required.');
-  if (body.status !== undefined && !['draft', 'published', 'active', 'closed', 'archived'].includes(statusInput)) {
-    errors.push('Status must be draft, published, active, closed, or archived.');
-  }
-  if (body.skills !== undefined && !Array.isArray(body.skills)) {
-    errors.push('Skills must be provided as an array.');
-  }
-
-  const eventDate = body.eventDate == null || body.eventDate === '' ? null : normalizeEventText(body.eventDate, 30);
-  if (eventDate) {
-    const parsed = new Date(eventDate);
-    if (Number.isNaN(parsed.getTime())) errors.push('Event date must be a valid date.');
-  }
-
-  if (errors.length) {
-    const error = new Error('Validation failed');
-    error.validationErrors = errors;
-    throw error;
-  }
-
-  return {
-    title,
-    description,
-    category,
-    skills,
-    eventDate,
-    status,
-  };
-};
-
 export const listOrganizationEvents = async (req, res) => {
   try {
+    await expireDueOrganizationEvents();
     const snapshot = await db.collection('events')
       .where('ownerUid', '==', req.user.uid)
       .get();
 
     const events = snapshot.docs
-      .map((document) => ({ id: document.id, ...document.data() }))
-      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+      .map(serializeOrganizationEvent)
+      .sort((a, b) => eventTimestamp(b.updatedAt || b.createdAt) - eventTimestamp(a.updatedAt || a.createdAt));
 
     return res.status(200).json({ success: true, data: events });
   } catch (error) {
@@ -784,6 +769,54 @@ export const createOrganizationEvent = async (req, res) => {
     }
     console.error('Error creating organization event:', error);
     return res.status(500).json({ success: false, error: 'Unable to create organization event.' });
+  }
+};
+
+export const listPublishedOrganizationEvents = async (_req, res) => {
+  try {
+    await expireDueOrganizationEvents();
+    const snapshot = await db.collection('events')
+      .where('status', 'in', ['published', 'active'])
+      .get();
+    const events = snapshot.docs
+      .filter((document) => isOpportunityOpen(document.data()))
+      .map(serializeOrganizationEvent)
+      .sort((a, b) => eventTimestamp(b.createdAt) - eventTimestamp(a.createdAt));
+
+    return res.status(200).json({ success: true, data: events });
+  } catch (error) {
+    console.error('Error listing published organization events:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load published opportunities.' });
+  }
+};
+
+export const getOpportunityApplication = async (req, res) => {
+  try {
+    await expireDueOrganizationEvents();
+    const snapshot = await db.collection('events').doc(req.params.id).get();
+    if (!snapshot.exists) {
+      return res.status(404).json({ success: false, error: 'Opportunity not found.' });
+    }
+
+    const event = snapshot.data();
+    if (!isOpportunityOpen(event)) {
+      return res.status(410).json({ success: false, error: 'Applications are closed for this opportunity.' });
+    }
+    if (event.applicationMethod === 'internal') {
+      return res.status(409).json({
+        success: false,
+        error: 'Internal applications are unavailable until persistent application records are supported.',
+      });
+    }
+    const applicationUrl = event.applicationUrl || event.applyUrl;
+    if (!applicationUrl || !isHttpUrl(applicationUrl)) {
+      return res.status(409).json({ success: false, error: 'This opportunity has no application link.' });
+    }
+
+    return res.status(200).json({ success: true, data: { applicationUrl } });
+  } catch (error) {
+    console.error('Error checking opportunity application availability:', error);
+    return res.status(500).json({ success: false, error: 'Unable to check application availability.' });
   }
 };
 

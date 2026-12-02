@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/authContext';
 import { getStudentFirestoreDoc } from '../../../services/studentService';
 import {
   getOpportunitiesFeed,
+  getOpportunityApplicationUrl,
   getSavedOpportunityIds,
   toggleSaveOpportunity,
 } from '../../../services/eventService';
@@ -19,10 +20,10 @@ export default function OpportunityFeed() {
 
   const [opportunities, setOpportunities] = useState([]);
   const [savedIds, setSavedIds] = useState([]);
-  const [appliedIds, setAppliedIds] = useState([]);
   const [studentSkills, setStudentSkills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedbackBanner, setFeedbackBanner] = useState('');
+  const [feedbackIsError, setFeedbackIsError] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -66,15 +67,27 @@ export default function OpportunityFeed() {
     );
   };
 
-  const handleApply = (opp) => {
-    setAppliedIds((prev) => [...new Set([...prev, opp.id])]);
-    setFeedbackBanner(`Interest recorded for "${opp.title}".`);
-    setTimeout(() => setFeedbackBanner(''), 4000);
+  const handleApply = async (opp) => {
+    setFeedbackBanner('');
+    setFeedbackIsError(false);
+    try {
+      const applicationUrl = await getOpportunityApplicationUrl(opp.id);
+      if (!applicationUrl) throw new Error('This opportunity has no application link.');
+      setFeedbackIsError(false);
+      window.location.assign(applicationUrl);
+    } catch (error) {
+      setFeedbackIsError(true);
+      setFeedbackBanner(
+        error.response?.data?.error || error.message || 'Unable to open the application link.'
+      );
+    }
   };
 
   const enrichedOpportunities = useMemo(() => {
     return opportunities.map((opp) => {
-      const reqSkills = Array.isArray(opp.skills) ? opp.skills : [];
+      const reqSkills = Array.isArray(opp.requiredSkills)
+        ? opp.requiredSkills
+        : Array.isArray(opp.skills) ? opp.skills : [];
       const matchedSkills = reqSkills
         .map((s) => s.toLowerCase())
         .filter((s) => studentSkills.includes(s));
@@ -101,7 +114,8 @@ export default function OpportunityFeed() {
           (opp.title || '').toLowerCase().includes(q) ||
           (opp.organization || opp.orgName || '').toLowerCase().includes(q) ||
           (opp.description || '').toLowerCase().includes(q) ||
-          (opp.skills || []).some((s) => s.toLowerCase().includes(q))
+          (Array.isArray(opp.requiredSkills) ? opp.requiredSkills : opp.skills || [])
+            .some((skill) => skill.toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
@@ -164,13 +178,13 @@ export default function OpportunityFeed() {
 
         {feedbackBanner && (
           <div
-            role="status"
+            role={feedbackIsError ? 'alert' : 'status'}
             style={{
               padding: '12px 18px',
               borderRadius: '12px',
-              backgroundColor: '#ECFDF5',
-              border: '1px solid #A7F3D0',
-              color: '#047857',
+              backgroundColor: feedbackIsError ? '#FEF2F2' : '#ECFDF5',
+              border: `1px solid ${feedbackIsError ? '#FECACA' : '#A7F3D0'}`,
+              color: feedbackIsError ? '#B91C1C' : '#047857',
               fontSize: '13px',
               fontWeight: 600,
             }}
@@ -236,7 +250,6 @@ export default function OpportunityFeed() {
                 key={opp.id}
                 opportunity={opp}
                 isSaved={savedIds.includes(opp.id)}
-                isApplied={appliedIds.includes(opp.id)}
                 matchedSkills={opp.matchedSkills}
                 onToggleSave={handleToggleSave}
                 onApply={handleApply}
