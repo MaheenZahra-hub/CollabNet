@@ -34,6 +34,7 @@ import AdminDashboard from "./features/admin/pages/AdminDashboard";
 import MyProjects from "./features/student/pages/MyProjects";
 import MyTeams from "./features/student/pages/MyTeams";
 import OpportunityFeed from "./features/student/pages/OpportunityFeed";
+import OpportunityDetail from "./features/student/pages/OpportunityDetail";
 import StudentNotifications from "./features/student/pages/StudentNotifications";
 import StudentSettings from "./features/student/pages/StudentSettings";
 import OrganizationOpportunities from "./features/organization/pages/OrganizationOpportunities";
@@ -57,17 +58,16 @@ export default function AppRoutes() {
 
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
-        {/* Student Workspace with Persistent Side Menu */}
+        {/* Student Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={["student"]} />}>
           <Route element={<StudentLayout />}>
-            {/* Embedded Platform Overview */}
             <Route path="/student/explore" element={<LandingPage />} />
 
             {/* Student Onboarding */}
             <Route path="/student-onboarding" element={<StudentOnboarding />} />
             <Route path="/student/onboarding" element={<StudentOnboarding />} />
 
-            {/* Dashboard routes */}
+            {/* Dashboard */}
             <Route path="/student-dashboard" element={<StudentDashboard />} />
             <Route path="/student/dashboard" element={<StudentDashboard />} />
             <Route
@@ -88,12 +88,16 @@ export default function AppRoutes() {
               element={<OpportunityFeed />}
             />
             <Route
+              path="/student/opportunities/:id"
+              element={<OpportunityDetail />}
+            />
+            <Route
               path="/student/notifications"
               element={<StudentNotifications />}
             />
             <Route path="/student/settings" element={<StudentSettings />} />
 
-            {/* Profile & Portfolio routes */}
+            {/* Profile & Portfolio */}
             <Route path="/student/profile" element={<StudentProfile />} />
             <Route path="/profile/edit" element={<StudentProfile />} />
             <Route path="/student/portfolio" element={<StudentPortfolio />} />
@@ -141,7 +145,7 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      {/* Catch-all fallback */}
+      {/* Catch-all */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
