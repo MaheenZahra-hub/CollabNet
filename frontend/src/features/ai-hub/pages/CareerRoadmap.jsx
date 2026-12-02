@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
@@ -14,6 +14,9 @@ import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState'
 import CareerDiscoveryQuiz from '../components/CareerDiscoveryQuiz';
 import CareerPathSelector from '../components/CareerPathSelector';
 import SkillGapGraph from '../components/SkillGapGraph';
+import MilestoneChecklist, {
+  buildPreservedCompletedKeys,
+} from '../components/MilestoneChecklist';
 
 const QUIZ_OPEN_KEY_PREFIX = 'collabnet_career_quiz_open_v2';
 
@@ -212,6 +215,7 @@ function extractRoadmapPlan(responseData) {
   }
   return {
     targetRole: plan.targetRole || '',
+    summary: plan.summary || responseData.summary || '',
     estimatedDuration: plan.estimatedDuration || '',
     phases,
   };
@@ -232,6 +236,7 @@ export default function CareerRoadmap() {
   const { user, currentUser } = useAuth();
   const activeUser = user || currentUser;
   const quizOpenKey = `${QUIZ_OPEN_KEY_PREFIX}_${activeUser?.uid || 'guest'}`;
+  const selectorRef = useRef(null);
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -250,6 +255,7 @@ export default function CareerRoadmap() {
   const [activeRoadmapRequest, setActiveRoadmapRequest] = useState(null);
   const [generatedRoadmapData, setGeneratedRoadmapData] = useState(null);
   const [isGeneratingRoadmap, setIsGeneratingRoadmap] = useState(false);
+  const [isSavingProgress, setIsSavingProgress] = useState(false);
   const [roadmapError, setRoadmapError] = useState('');
 
   useEffect(() => {
@@ -343,13 +349,26 @@ export default function CareerRoadmap() {
 
   const roadmapPlan = extractRoadmapPlan(generatedRoadmapData);
 
-  const totalTasks = track.phases.reduce((acc, p) => acc + p.tasks.length, 0);
-  const completedCount = track.phases.reduce(
-    (acc, p) =>
-      acc + p.tasks.filter((_, idx) => Boolean(completedSteps[`${p.id}-${idx}`])).length,
-    0
-  );
-  const progressPercent = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
+  const checklistConfig = roadmapPlan
+    ? {
+        title:
+          roadmapPlan.targetRole ||
+          activeRoadmapRequest?.careerDomain ||
+          'Career Roadmap',
+        summary: roadmapPlan.summary,
+        estimatedDuration: roadmapPlan.estimatedDuration,
+        skillLevel: activeRoadmapRequest?.skillLevel || '',
+        phases: roadmapPlan.phases,
+        isSavedRoadmap: Boolean(activeRoadmapId),
+      }
+    : {
+        title: track.label,
+        summary: track.summary,
+        estimatedDuration: '10 Weeks',
+        skillLevel: '',
+        phases: track.phases,
+        isSavedRoadmap: false,
+      };
 
   const toggleTask = (key) => {
     setCompletedSteps((prev) => {
@@ -359,6 +378,7 @@ export default function CareerRoadmap() {
           .filter(([, done]) => Boolean(done))
           .map(([k]) => k);
 
+        setIsSavingProgress(true);
         updateSavedRoadmapProgress(activeRoadmapId, activeKeys)
           .then((res) => {
             if (res?.savedRoadmap) {
@@ -369,6 +389,10 @@ export default function CareerRoadmap() {
           })
           .catch((err) => {
             console.error('Failed to persist roadmap progress:', err);
+            setRoadmapError('Could not save your roadmap progress update.');
+          })
+          .finally(() => {
+            setIsSavingProgress(false);
           });
       }
       return next;
@@ -403,6 +427,7 @@ export default function CareerRoadmap() {
   };
 
   const handleGenerateRoadmap = async (requestPayload, options = {}) => {
+    const previousStepsSnapshot = { ...completedSteps };
     setActiveRoadmapRequest(requestPayload);
     setRoadmapError('');
     setIsGeneratingRoadmap(true);
@@ -420,18 +445,39 @@ export default function CareerRoadmap() {
       );
       setGeneratedRoadmapData(responseData || null);
 
-      if (responseData?.roadmapId) {
-        setActiveRoadmapId(responseData.roadmapId);
+      const newRoadmapId = responseData?.roadmapId || responseData?.savedRoadmap?.id || null;
+      if (newRoadmapId) {
+        setActiveRoadmapId(newRoadmapId);
+      }
+
+      const returnedPhases = responseData?.roadmap?.phases || [];
+      const backendKeys = Array.isArray(responseData?.savedRoadmap?.progress?.completedKeys)
+        ? responseData.savedRoadmap.progress.completedKeys
+        : [];
+
+      const preservedKeys = buildPreservedCompletedKeys(
+        returnedPhases,
+        previousStepsSnapshot
+      );
+      const mergedKeys = Array.from(new Set([...backendKeys, ...preservedKeys]));
+      setCompletedSteps(buildStepsMapFromKeys(mergedKeys));
+
+      if (newRoadmapId && preservedKeys.length > backendKeys.length) {
+        updateSavedRoadmapProgress(newRoadmapId, mergedKeys).catch(() => {});
       }
 
       if (responseData?.savedRoadmap) {
+        const updatedSaved = {
+          ...responseData.savedRoadmap,
+          progress: {
+            ...(responseData.savedRoadmap.progress || {}),
+            completedKeys: mergedKeys,
+          },
+        };
         setSavedRoadmaps((prev) => {
-          const filtered = prev.filter((item) => item.id !== responseData.savedRoadmap.id);
-          return [responseData.savedRoadmap, ...filtered];
+          const filtered = prev.filter((item) => item.id !== updatedSaved.id);
+          return [updatedSaved, ...filtered];
         });
-        setCompletedSteps(
-          buildStepsMapFromKeys(responseData.savedRoadmap.progress?.completedKeys)
-        );
       }
     } catch (err) {
       setRoadmapError(
@@ -448,6 +494,12 @@ export default function CareerRoadmap() {
       forceRegenerate: true,
       replaceRoadmapId: activeRoadmapId,
     });
+  };
+
+  const handleEditRoadmapEntry = () => {
+    if (selectorRef.current) {
+      selectorRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   const handleSelectSavedRoadmap = (item) => {
@@ -473,6 +525,13 @@ export default function CareerRoadmap() {
     if (ROADMAP_TRACKS[matchedPreset]) {
       setSelectedTrack(matchedPreset);
     }
+  };
+
+  const handleSelectPresetTrack = (trackKey) => {
+    setSelectedTrack(trackKey);
+    setActiveRoadmapId(null);
+    setGeneratedRoadmapData(null);
+    setActiveRoadmapRequest(null);
   };
 
   return (
@@ -571,12 +630,14 @@ export default function CareerRoadmap() {
           />
         ) : (
           <>
-            <CareerPathSelector
-              recommendations={recommendations}
-              userId={activeUser?.uid || null}
-              isSubmitting={isGeneratingRoadmap}
-              onGenerateRoadmap={handleGenerateRoadmap}
-            />
+            <div ref={selectorRef}>
+              <CareerPathSelector
+                recommendations={recommendations}
+                userId={activeUser?.uid || null}
+                isSubmitting={isGeneratingRoadmap}
+                onGenerateRoadmap={handleGenerateRoadmap}
+              />
+            </div>
 
             {savedRoadmaps.length > 0 && (
               <section
@@ -719,165 +780,6 @@ export default function CareerRoadmap() {
               </section>
             )}
 
-            {roadmapPlan && (
-              <section
-                className="sd-card"
-                style={{ padding: '22px' }}
-                aria-label="Generated Career Roadmap"
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                    paddingBottom: '14px',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  <div>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        color: 'var(--blue)',
-                        letterSpacing: '0.04em',
-                      }}
-                    >
-                      GENERATED ROADMAP PLAN
-                    </span>
-                    <h2
-                      style={{
-                        margin: '2px 0 0 0',
-                        fontSize: '18px',
-                        fontWeight: 800,
-                        color: 'var(--black)',
-                      }}
-                    >
-                      {roadmapPlan.targetRole ||
-                        activeRoadmapRequest?.careerDomain ||
-                        'Career Roadmap'}
-                    </h2>
-                  </div>
-
-                  {roadmapPlan.estimatedDuration && (
-                    <span className="sd-badge sd-badge-blue">
-                      {roadmapPlan.estimatedDuration}
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    marginTop: '16px',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                    gap: '14px',
-                  }}
-                >
-                  {roadmapPlan.phases.map((phase, idx) => {
-                    const phaseNum = phase.phaseNumber ?? idx + 1;
-                    const tags = Array.isArray(phase.focusTags)
-                      ? phase.focusTags.filter(Boolean)
-                      : [];
-                    return (
-                      <article
-                        key={`gen-phase-${phaseNum}-${idx}`}
-                        style={{
-                          padding: '16px',
-                          borderRadius: '12px',
-                          border: '1px solid var(--border)',
-                          backgroundColor: 'var(--off-white)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: '10px',
-                        }}
-                      >
-                        <div>
-                          <div
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              gap: '8px',
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                color: 'var(--blue)',
-                              }}
-                            >
-                              PHASE {phaseNum}
-                            </span>
-                            {phase.durationWeeks && (
-                              <span className="sd-badge sd-badge-slate">
-                                {phase.durationWeeks} weeks
-                              </span>
-                            )}
-                          </div>
-
-                          <h3
-                            style={{
-                              margin: '4px 0 0 0',
-                              fontSize: '15px',
-                              fontWeight: 700,
-                              color: 'var(--black)',
-                            }}
-                          >
-                            {phase.title}
-                          </h3>
-
-                          {tags.length > 0 && (
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: '6px',
-                                marginTop: '10px',
-                              }}
-                            >
-                              {tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  style={{
-                                    padding: '2px 8px',
-                                    borderRadius: '999px',
-                                    fontSize: '11px',
-                                    fontWeight: 600,
-                                    backgroundColor: 'var(--blue-light)',
-                                    color: 'var(--blue-dark)',
-                                  }}
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          {phase.projectIdea && (
-                            <p
-                              style={{
-                                margin: '10px 0 0 0',
-                                fontSize: '12.5px',
-                                color: 'var(--dark-gray)',
-                                lineHeight: 1.5,
-                              }}
-                            >
-                              <strong>Project Idea:</strong> {phase.projectIdea}
-                            </p>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
             <section
               aria-label="Target career tracks"
               className="sd-card"
@@ -892,12 +794,12 @@ export default function CareerRoadmap() {
             >
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {Object.entries(ROADMAP_TRACKS).map(([key, item]) => {
-                  const isActive = selectedTrack === key;
+                  const isActive = !roadmapPlan && selectedTrack === key;
                   return (
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setSelectedTrack(key)}
+                      onClick={() => handleSelectPresetTrack(key)}
                       className="sd-focusable"
                       style={{
                         padding: '8px 16px',
@@ -917,9 +819,16 @@ export default function CareerRoadmap() {
                 })}
               </div>
 
-              <span className="sd-badge sd-badge-blue">
-                {completedCount} of {totalTasks} Milestones Done ({progressPercent}%)
-              </span>
+              {savedRoadmaps.length > 0 && !roadmapPlan && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectSavedRoadmap(savedRoadmaps[0])}
+                  className="btn btn-outline"
+                  style={{ fontSize: '12px' }}
+                >
+                  Open Saved Roadmap
+                </button>
+              )}
             </section>
 
             {loading ? (
@@ -927,160 +836,21 @@ export default function CareerRoadmap() {
             ) : (
               <div className="sd-grid">
                 <div className="sd-col-left">
-                  <section className="sd-card" style={{ padding: '24px' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '12px',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div>
-                        <h2
-                          style={{
-                            margin: 0,
-                            fontSize: '18px',
-                            fontWeight: 800,
-                            color: 'var(--black)',
-                          }}
-                        >
-                          {track.label}
-                        </h2>
-                        <p
-                          style={{
-                            margin: '6px 0 0 0',
-                            fontSize: '13.5px',
-                            color: 'var(--gray)',
-                            lineHeight: 1.6,
-                          }}
-                        >
-                          {track.summary}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div style={{ marginTop: '18px' }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          marginBottom: '6px',
-                        }}
-                      >
-                        <span style={{ color: 'var(--dark-gray)' }}>Roadmap Progress</span>
-                        <span style={{ color: 'var(--blue)' }}>{progressPercent}%</span>
-                      </div>
-                      <div
-                        style={{
-                          width: '100%',
-                          height: '8px',
-                          borderRadius: '999px',
-                          backgroundColor: 'var(--blue-light)',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${progressPercent}%`,
-                            height: '100%',
-                            borderRadius: '999px',
-                            backgroundColor: 'var(--blue)',
-                            transition: 'width 0.3s ease',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </section>
-
-                  {track.phases.map((phase) => (
-                    <section key={phase.id} className="sd-card" style={{ padding: '22px' }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          marginBottom: '12px',
-                          flexWrap: 'wrap',
-                          gap: '8px',
-                        }}
-                      >
-                        <div>
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              color: 'var(--blue)',
-                              letterSpacing: '0.04em',
-                            }}
-                          >
-                            {phase.phase}
-                          </span>
-                          <h3
-                            style={{
-                              margin: '2px 0 0 0',
-                              fontSize: '16px',
-                              fontWeight: 700,
-                              color: 'var(--black)',
-                            }}
-                          >
-                            {phase.title}
-                          </h3>
-                        </div>
-                        <span className="sd-badge sd-badge-slate">{phase.duration}</span>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {phase.tasks.map((taskText, idx) => {
-                          const taskKey = `${phase.id}-${idx}`;
-                          const isDone = Boolean(completedSteps[taskKey]);
-                          return (
-                            <label
-                              key={taskKey}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'flex-start',
-                                gap: '12px',
-                                padding: '12px 14px',
-                                borderRadius: '12px',
-                                border: `1px solid ${
-                                  isDone ? 'var(--blue-border)' : 'var(--border)'
-                                }`,
-                                backgroundColor: isDone ? 'var(--blue-light)' : 'var(--off-white)',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isDone}
-                                onChange={() => toggleTask(taskKey)}
-                                style={{
-                                  marginTop: '3px',
-                                  accentColor: 'var(--blue)',
-                                  width: '16px',
-                                  height: '16px',
-                                }}
-                              />
-                              <span
-                                style={{
-                                  fontSize: '13px',
-                                  lineHeight: 1.55,
-                                  color: isDone ? 'var(--blue-dark)' : 'var(--dark-gray)',
-                                  textDecoration: isDone ? 'line-through' : 'none',
-                                  fontWeight: isDone ? 600 : 500,
-                                }}
-                              >
-                                {taskText}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  ))}
+                  <MilestoneChecklist
+                    key={activeRoadmapId || `preset-${selectedTrack}`}
+                    title={checklistConfig.title}
+                    summary={checklistConfig.summary}
+                    estimatedDuration={checklistConfig.estimatedDuration}
+                    skillLevel={checklistConfig.skillLevel}
+                    phases={checklistConfig.phases}
+                    completedSteps={completedSteps}
+                    onToggleTask={toggleTask}
+                    onRegenerate={activeRoadmapRequest ? handleRegenerateRoadmap : undefined}
+                    onEditRoadmap={handleEditRoadmapEntry}
+                    isRegenerating={isGeneratingRoadmap}
+                    isSavingProgress={isSavingProgress}
+                    isSavedRoadmap={checklistConfig.isSavedRoadmap}
+                  />
                 </div>
 
                 <aside className="sd-col-right" aria-label="Skill readiness analysis">
