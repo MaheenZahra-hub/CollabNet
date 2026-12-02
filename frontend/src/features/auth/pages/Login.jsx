@@ -7,6 +7,10 @@ import { auth } from '../../../config/firebase';
 import { getStudentFirestoreDoc } from '../../../services/studentService';
 import { normalizeEmail, validateEmail, validateLoginPassword } from '../../../utils/formValidation';
 
+const normalizeStatus = (status) => typeof status === 'string'
+  ? status.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  : '';
+
 export default function Login() {
   const navigate = useNavigate();
   const { login } = useAuth();
@@ -78,7 +82,29 @@ export default function Login() {
       if (role === 'admin') {
         navigate('/admin-dashboard');
       } else if (role === 'organization') {
-        navigate('/org-dashboard');
+        try {
+          const application = await getMyOrganizationApplication();
+          const status = normalizeStatus(application?.data?.status);
+          if (status === 'approved') {
+            navigate('/org-dashboard');
+          } else if (status === 'pending') {
+            navigate('/register-org');
+          } else if (status === 'needs_changes') {
+            navigate('/register-org');
+          } else if (status === 'rejected') {
+            navigate('/register-org');
+          } else if (status === 'suspended') {
+            setError('Your organization account is suspended. Contact an administrator for assistance.');
+          } else {
+            navigate('/register-org');
+          }
+        } catch (applicationError) {
+          if (applicationError.status === 404) {
+            navigate('/register-org');
+          } else {
+            throw new Error('You are signed in, but your organization application status could not be checked. Please retry.', { cause: applicationError });
+          }
+        }
       } else if (role === 'student') {
         const uid = auth.currentUser?.uid;
         const studentDoc = uid ? await getStudentFirestoreDoc(uid) : null;
@@ -90,11 +116,13 @@ export default function Login() {
       } else {
         try {
           const application = await getMyOrganizationApplication();
-          if (['pending', 'approved'].includes(application.data.status)) {
-            navigate('/pending-approval');
-          } else {
-            navigate('/register-org');
-          }
+          const status = normalizeStatus(application?.data?.status);
+          if (status === 'approved') navigate('/org-dashboard');
+          else if (status === 'pending') navigate('/register-org');
+          else if (status === 'needs_changes') navigate('/register-org');
+          else if (status === 'rejected') navigate('/register-org');
+          else if (status === 'suspended') setError('Your organization account is suspended. Contact an administrator for assistance.');
+          else navigate('/register-org');
         } catch (applicationError) {
           if (applicationError.status === 404) {
             navigate('/register-org');

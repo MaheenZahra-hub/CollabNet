@@ -23,6 +23,7 @@ import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
 import PortfolioBuilder from './features/ai-hub/pages/PortfolioBuilder';
 import StudentOnboarding from './features/student/pages/StudentOnboarding';
+import AdminDashboard from './features/admin/pages/AdminDashboard';
 
 export default function AppRoutes() {
   return (
@@ -67,6 +68,11 @@ export default function AppRoutes() {
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
           <Route path="/org-dashboard" element={<OrgDashboard />} />
           <Route path="/org/profile" element={<RegisterOrg />} />
+        </Route>
+
+        {/* Admin Workspace */}
+        <Route element={<RoleBasedRoute allowedRoles={['admin']} />}>
+          <Route path="/admin-dashboard" element={<AdminDashboard />} />
         </Route>
       </Route>
 

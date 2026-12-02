@@ -6,6 +6,7 @@ import authRoutes from "./src/routes/authRoutes.js";
 import studentRoutes from "./src/routes/studentRoutes.js";
 import orgRoutes from "./src/routes/orgRoutes.js";
 import aiRoutes from "./src/routes/aiRoutes.js";
+import adminRoutes from "./src/routes/adminRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -26,6 +27,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/organizations", orgRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.listen(PORT, () => {
   console.log(`CollabNet backend running on http://localhost:${PORT}`);

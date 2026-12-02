@@ -6,7 +6,13 @@ import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { useNotification } from '../../../context/notificationContext';
 import { auth } from '../../../config/firebase';
-import { getOrganizationProfile, registerOrganizationAccount, saveOrganizationProfile } from '../../../services/orgService';
+import {
+  getMyOrganizationApplication,
+  getOrganizationProfile,
+  registerOrganizationAccount,
+  saveOrganizationProfile,
+  submitOrganizationApplication,
+} from '../../../services/orgService';
 import {
   normalizeEmail,
   normalizeText,
@@ -258,6 +264,74 @@ export default function RegisterOrg() {
       setLoadingProfile(true);
       setProfileLoadFailed(false);
       try {
+        let applicationStatus = '';
+        try {
+          const applicationResponse = await getMyOrganizationApplication();
+          applicationStatus = String(applicationResponse?.data?.status || '').trim().toLowerCase();
+          const applicationProfile = applicationResponse?.data?.profile;
+          if (['pending', 'needs_changes'].includes(applicationStatus) && applicationProfile) {
+            setFormData({
+              organizationName: applicationProfile.organizationName || '',
+              category: applicationProfile.category || '',
+              university: applicationProfile.university || '',
+              contactEmail: applicationProfile.contactEmail || user.email || '',
+              contactPersonName: applicationProfile.contactPersonName || '',
+              contactPersonRole: applicationProfile.contactPersonRole || '',
+              contactPhone: applicationProfile.contactPhone || '',
+              tagline: applicationProfile.tagline || '',
+              about: applicationProfile.about || '',
+              objectives: applicationProfile.objectives || '',
+              industry: applicationProfile.industry || '',
+              website: applicationProfile.socialLinks?.website || '',
+              linkedin: applicationProfile.socialLinks?.linkedin || '',
+              instagram: applicationProfile.socialLinks?.instagram || '',
+              portfolioUrl: applicationProfile.socialLinks?.portfolioUrl || '',
+              githubUrl: applicationProfile.socialLinks?.githubUrl || '',
+              verificationUrl: applicationProfile.socialLinks?.verificationUrl || '',
+              city: applicationProfile.city || '',
+              country: applicationProfile.country || '',
+              address: applicationProfile.address || '',
+              logoUrl: applicationProfile.logoUrl || '',
+              avatarIcon: applicationProfile.avatarIcon || '',
+              focusAreas: Array.isArray(applicationProfile.focusAreas) ? applicationProfile.focusAreas : [],
+            });
+            setLoadingProfile(false);
+            return;
+          }
+          if (applicationStatus === 'rejected') {
+            setProfileLoadFailed(true);
+            setErrors((previous) => ({
+              ...previous,
+              form: 'This organization application was rejected. Contact an administrator for assistance.',
+            }));
+            setLoadingProfile(false);
+            return;
+          }
+          if (applicationStatus === 'suspended') {
+            setProfileLoadFailed(true);
+            setErrors((previous) => ({
+              ...previous,
+              form: 'This organization account is suspended. Contact an administrator for assistance.',
+            }));
+            setLoadingProfile(false);
+            return;
+          }
+        } catch (applicationError) {
+          if (applicationError?.status !== 404) {
+            throw applicationError;
+          }
+        }
+
+        if (applicationStatus !== 'approved') {
+          setProfileLoadFailed(false);
+          setFormData((previous) => ({
+            ...previous,
+            contactEmail: previous.contactEmail || user.email || '',
+          }));
+          setLoadingProfile(false);
+          return;
+        }
+
         const response = await getOrganizationProfile();
         if (active && response?.success && response.data) {
           setProfileLoadFailed(false);
@@ -462,13 +536,43 @@ export default function RegisterOrg() {
   setSavingMessage('Saving profile...');
 }
 
-      const response = await saveOrganizationProfile(payload);
-      if (!response?.success) {
-        throw new Error(response?.error || 'Unable to save organization profile.');
+      if (shouldCreateAccount) {
+        const response = await submitOrganizationApplication(payload);
+        if (!response?.success) {
+          throw new Error(response?.error || 'Unable to submit organization application.');
+        }
+        showNotification('Organization application submitted for review.', 'success');
+        navigate('/register-org', { replace: true });
+      } else {
+        const applicationResponse = await getMyOrganizationApplication();
+        const status = String(applicationResponse?.data?.status || '').trim().toLowerCase();
+        if (['pending', 'needs_changes'].includes(status)) {
+          const response = await submitOrganizationApplication(payload);
+          if (!response?.success) {
+            throw new Error(response?.error || 'Unable to update organization application.');
+          }
+          showNotification(
+            status === 'needs_changes'
+              ? 'Updated organization application submitted for review.'
+              : 'Pending organization application updated.',
+            'success'
+          );
+          navigate('/register-org', { replace: true });
+        } else if (status === 'approved') {
+          const response = await saveOrganizationProfile(payload);
+          if (!response?.success) {
+            throw new Error(response?.error || 'Unable to save organization profile.');
+          }
+          showNotification('Organization profile saved successfully.', 'success');
+          navigate('/org-dashboard', { replace: true });
+        } else if (status === 'rejected') {
+          throw new Error('This application was rejected. Contact an administrator before resubmitting.');
+        } else if (status === 'suspended') {
+          throw new Error('This organization account is suspended.');
+        } else {
+          throw new Error('Your organization application status could not be verified.');
+        }
       }
-
-      showNotification('Organization profile saved successfully.', 'success');
-      navigate('/org-dashboard', { replace: true });
     } catch (error) {
   const emailAlreadyExists =
     error?.code === 'auth/email-already-in-use' || error?.status === 409;

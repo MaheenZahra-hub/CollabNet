@@ -28,7 +28,11 @@ export function NotificationProvider({ children }) {
             right: '24px',
             padding: '12px 20px',
             borderRadius: '8px',
-            background: notification.type === 'error' ? '#ef4444' : '#2563eb',
+            background: notification.type === 'error'
+              ? '#ef4444'
+              : notification.type === 'warning'
+                ? '#d97706'
+                : '#2563eb',
             color: '#ffffff',
             fontSize: '13px',
             boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
