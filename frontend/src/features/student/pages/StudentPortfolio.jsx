@@ -9,6 +9,7 @@ import {
   addStudentPortfolioItem,
   deleteStudentPortfolioItem,
 } from '../../../services/studentService';
+import { fetchStudentPortfolio } from '../../../models/studentEcosystemService';
 import { getStudentProjects } from '../../../services/teamService';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
@@ -19,6 +20,7 @@ export default function StudentPortfolio() {
   const activeUser = user || currentUser;
 
   const [profile, setProfile] = useState(null);
+  const [savedPortfolio, setSavedPortfolio] = useState(null);
   const [portfolioItems, setPortfolioItems] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,13 +37,15 @@ export default function StudentPortfolio() {
 
       try {
         setLoading(true);
-        const [docData, itemsList, projectList] = await Promise.all([
+        const [docData, portfolioDoc, itemsList, projectList] = await Promise.all([
           getStudentFirestoreDoc(activeUser.uid),
+          fetchStudentPortfolio(activeUser.uid).catch(() => null),
           getStudentPortfolioItems(activeUser.uid),
           getStudentProjects(activeUser.uid),
         ]);
         if (!mounted) return;
         setProfile(docData);
+        setSavedPortfolio(portfolioDoc);
         setPortfolioItems(itemsList);
         setProjects(projectList);
       } catch (err) {
@@ -74,6 +78,24 @@ export default function StudentPortfolio() {
   const interests = Array.isArray(profile?.interests) ? profile.interests : [];
   const links = profile?.links || {};
 
+  const included = savedPortfolio?.includedSections || {
+    education: true,
+    skills: true,
+    experience: true,
+    certifications: true,
+    achievements: true,
+    projects: true,
+  };
+  const sections = savedPortfolio?.sections || {};
+  const builderEducation = included.education && Array.isArray(sections.education) ? sections.education : [];
+  const builderSkills = included.skills && Array.isArray(sections.skills) ? sections.skills : [];
+  const builderExperience = included.experience && Array.isArray(sections.experience) ? sections.experience : [];
+  const builderCertifications =
+    included.certifications && Array.isArray(sections.certifications) ? sections.certifications : [];
+  const builderAchievements =
+    included.achievements && Array.isArray(sections.achievements) ? sections.achievements : [];
+  const builderProjects = included.projects && Array.isArray(sections.projects) ? sections.projects : [];
+
   const getInitials = (name) => {
     if (!name) return 'CN';
     return name
@@ -92,10 +114,25 @@ export default function StudentPortfolio() {
         <SubPageHeader
           sectionLabel="PUBLIC SHOWCASE & PROFILE"
           currentPage="My Profile & Portfolio"
-          title="Student Profile & Portfolio"
+          title={savedPortfolio?.title || 'Student Profile & Portfolio'}
           description="Your verified academic credentials, technical stack, external links, and project showcase."
           actions={
             <>
+              <Link
+                to="/ai-hub/portfolio-builder"
+                className="sd-focusable"
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border)',
+                  backgroundColor: '#FFFFFF',
+                  color: 'var(--black)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                }}
+              >
+                Build Portfolio
+              </Link>
               <button
                 type="button"
                 onClick={() => setModalOpen(true)}
@@ -135,7 +172,6 @@ export default function StudentPortfolio() {
           <SubPageGridSkeleton count={3} />
         ) : (
           <div className="sd-grid">
-            {/* Left Column: Identity, Portfolio Items & Active Projects */}
             <div className="sd-col-left">
               <section className="sd-card" style={{ padding: '26px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' }}>
@@ -188,7 +224,8 @@ export default function StudentPortfolio() {
                     About
                   </h3>
                   <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--dark-gray)', lineHeight: 1.65 }}>
-                    {profile?.bio ||
+                    {savedPortfolio?.summary ||
+                      profile?.bio ||
                       'No bio added yet. Click "Edit Profile" to introduce your background and collaboration interests.'}
                   </p>
                 </div>
@@ -214,26 +251,159 @@ export default function StudentPortfolio() {
                 )}
               </section>
 
-              {/* Portfolio Showcase Items */}
-              <section aria-labelledby="portfolio-showcase-heading" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h2 id="portfolio-showcase-heading" style={{ margin: 0, fontSize: '16.5px', fontWeight: 800 }}>
-                    Portfolio Showcase ({portfolioItems.length})
+              {(builderEducation.length > 0 ||
+                builderSkills.length > 0 ||
+                builderExperience.length > 0 ||
+                builderCertifications.length > 0 ||
+                builderAchievements.length > 0 ||
+                builderProjects.length > 0) && (
+                <section className="sd-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                  <h2 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800 }}>
+                    Saved Portfolio Sections
                   </h2>
-                  <Link
-                    to="/ai-hub/portfolio-builder"
-                    style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--blue)' }}
-                  >
-                    AI Portfolio Builder →
-                  </Link>
-                </div>
+
+                  {builderEducation.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 700, color: 'var(--gray)', textTransform: 'uppercase' }}>
+                        Education
+                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {builderEducation.map((edu) => (
+                          <div key={edu.id} style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--off-white)', border: '1px solid var(--border)', fontSize: '13px' }}>
+                            <strong>{edu.degree || 'Degree'}</strong>
+                            {edu.institution ? ` — ${edu.institution}` : ''}
+                            {(edu.field || edu.endYear) && (
+                              <div style={{ fontSize: '12px', color: 'var(--gray)', marginTop: '2px' }}>
+                                {[edu.field, edu.endYear].filter(Boolean).join(' • ')}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {builderSkills.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 700, color: 'var(--gray)', textTransform: 'uppercase' }}>
+                        Portfolio Skills
+                      </h3>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                        {builderSkills.map((sk) => (
+                          <span
+                            key={sk.id}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              backgroundColor: 'var(--blue-light)',
+                              color: 'var(--blue-dark)',
+                            }}
+                          >
+                            {sk.name}{sk.level ? ` (${sk.level})` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {builderExperience.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 700, color: 'var(--gray)', textTransform: 'uppercase' }}>
+                        Experience
+                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {builderExperience.map((exp) => (
+                          <div key={exp.id} style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--off-white)', border: '1px solid var(--border)', fontSize: '13px' }}>
+                            <strong>{exp.role}</strong>
+                            {exp.organization ? ` • ${exp.organization}` : ''}
+                            {exp.description && (
+                              <div style={{ fontSize: '12px', color: 'var(--gray)', marginTop: '3px' }}>
+                                {exp.description}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {builderCertifications.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 700, color: 'var(--gray)', textTransform: 'uppercase' }}>
+                        Certifications
+                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {builderCertifications.map((cert) => (
+                          <div key={cert.id} style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--off-white)', border: '1px solid var(--border)', fontSize: '13px' }}>
+                            <strong>{cert.title}</strong>
+                            {cert.issuer ? ` — ${cert.issuer}` : ''}
+                            {cert.date ? ` (${cert.date})` : ''}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {builderAchievements.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 700, color: 'var(--gray)', textTransform: 'uppercase' }}>
+                        Achievements
+                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {builderAchievements.map((ach) => (
+                          <div key={ach.id} style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--off-white)', border: '1px solid var(--border)', fontSize: '13px' }}>
+                            <strong>{ach.title}</strong>
+                            {ach.issuerOrEvent ? ` — ${ach.issuerOrEvent}` : ''}
+                            {ach.description && (
+                              <div style={{ fontSize: '12px', color: 'var(--gray)', marginTop: '3px' }}>
+                                {ach.description}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {builderProjects.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: 700, color: 'var(--gray)', textTransform: 'uppercase' }}>
+                        Projects
+                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {builderProjects.map((proj) => (
+                          <div key={proj.id} style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--off-white)', border: '1px solid var(--border)', fontSize: '13px' }}>
+                            <strong>{proj.title}</strong>
+                            {proj.role ? ` • ${proj.role}` : ''}
+                            {proj.description && (
+                              <div style={{ fontSize: '12px', color: 'var(--gray)', marginTop: '3px' }}>
+                                {proj.description}
+                              </div>
+                            )}
+                            {Array.isArray(proj.techStack) && proj.techStack.length > 0 && (
+                              <div style={{ fontSize: '11.5px', color: 'var(--blue)', marginTop: '4px' }}>
+                                {proj.techStack.join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              <section aria-labelledby="portfolio-showcase-heading" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <h2 id="portfolio-showcase-heading" style={{ margin: 0, fontSize: '16.5px', fontWeight: 800 }}>
+                  Portfolio Showcase ({portfolioItems.length})
+                </h2>
 
                 {portfolioItems.length === 0 ? (
                   <SubPageEmptyState
                     title="No portfolio showcase items yet"
-                    description="Add completed projects, hackathon demos, or UI/UX case studies with GitHub and live demo links."
-                    primaryAction={{ label: '+ Add Portfolio Item', onClick: () => setModalOpen(true) }}
-                    secondaryAction={{ label: 'Open AI Portfolio Builder', to: '/ai-hub/portfolio-builder' }}
+                    description="Use '+ Add Portfolio Item' in the header to add completed projects, hackathon demos, or UI/UX case studies."
                   />
                 ) : (
                   <div
@@ -331,7 +501,6 @@ export default function StudentPortfolio() {
                 )}
               </section>
 
-              {/* Active Workspace Builds (from MyProjects) */}
               {projects.length > 0 && (
                 <section aria-labelledby="active-builds-heading" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -366,7 +535,6 @@ export default function StudentPortfolio() {
               )}
             </div>
 
-            {/* Right Column: Technical Skills, Domains & External Links */}
             <aside className="sd-col-right" aria-label="Skills and external links">
               <section className="sd-card" style={{ padding: '22px' }}>
                 <h2 style={{ margin: '0 0 12px 0', fontSize: '15px', fontWeight: 700 }}>
