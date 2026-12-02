@@ -1,14 +1,25 @@
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Building2,
+  CalendarPlus,
+  LayoutDashboard,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../../context/authContext';
 import ConfirmModal from '../ui/ConfirmModal';
+import '../../features/organization/pages/OrgDashboard.css';
 
 const navItems = [
-  ['Overview', '/org/dashboard', ['icon-grid']],
-  ['Opportunities', '/org/opportunities', ['icon-grid']],
-  ['Applicants', '/org/applications', ['icon-users']],
-  ['Organization Profile', '/org/profile', ['icon-user']],
-  ['Settings', '/org/settings', ['icon-settings']],
+  { label: 'Overview', to: '/org/dashboard', icon: LayoutDashboard },
+  { label: 'Opportunities', to: '/org/opportunities', icon: CalendarPlus },
+  { label: 'Applicants', to: '/org/applications', icon: Users },
+  { label: 'Organization Profile', to: '/org/profile', icon: Building2 },
+  { label: 'Settings', to: '/org/settings', icon: Settings },
 ];
 
 export default function OrganizationSidebar({
@@ -23,10 +34,13 @@ export default function OrganizationSidebar({
   const location = useLocation();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [hoveredItem, setHoveredItem] = useState('');
+  const isCollapsed = collapsed && !isMobile;
 
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
+      if (isMobile) onMobileClose();
       await logout();
       navigate('/', { replace: true });
     } finally {
@@ -35,7 +49,7 @@ export default function OrganizationSidebar({
     }
   };
 
-  const width = isMobile ? 248 : collapsed ? 68 : 248;
+  const width = isMobile ? 248 : isCollapsed ? 68 : 248;
   return (
     <>
       <ConfirmModal
@@ -51,52 +65,73 @@ export default function OrganizationSidebar({
         <div
           aria-hidden="true"
           onClick={onMobileClose}
-          style={{ position: 'fixed', inset: 0, zIndex: 45, background: 'rgba(15,23,42,.45)' }}
+          className="org-sidebar-backdrop"
         />
       )}
-      <aside aria-label="Organization workspace navigation" style={{
-        position: isMobile ? 'fixed' : 'sticky', top: 0, left: 0, height: '100vh',
-        width, flexShrink: 0, zIndex: 50, display: 'flex', flexDirection: 'column',
-        background: '#4338ca', color: '#fff', boxShadow: '4px 0 20px rgba(79,70,229,.14)',
-        transform: isMobile ? (mobileOpen ? 'translateX(0)' : 'translateX(-100%)') : 'none',
-        transition: 'width .25s ease, transform .25s ease', overflow: 'hidden',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 72, padding: '18px 16px', borderBottom: '1px solid rgba(255,255,255,.12)' }}>
-          {(!collapsed || isMobile) && <strong>CollabNet Org</strong>}
-          {!isMobile && (
-            <button type="button" onClick={onToggleDesktop} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} style={{ border: 0, background: 'transparent', color: '#fff', cursor: 'pointer' }}>
-              {collapsed ? '›' : '‹'}
-            </button>
-          )}
-        </div>
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12 }}>
-          {navItems.map(([label, to]) => {
+      <aside
+        aria-label="Organization workspace navigation"
+        className={`org-sidebar ${isMobile ? 'is-mobile' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${mobileOpen ? 'is-open' : ''}`}
+        style={{ width }}
+      >
+        <div className="org-sidebar-rail" aria-hidden="true" />
+        <div className="org-sidebar-main">
+          <div className="org-sidebar-header">
+            <div className="org-sidebar-toggle-cell">
+              <button
+                type="button"
+                onClick={isMobile ? onMobileClose : onToggleDesktop}
+                aria-label={isMobile ? 'Close navigation' : isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+                title={isMobile ? 'Close navigation' : isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+                className="org-sidebar-toggle"
+              >
+                {isMobile ? <span aria-hidden="true">×</span> : isCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+              </button>
+            </div>
+            {!isCollapsed && <span className="org-sidebar-brand">CollabNet</span>}
+          </div>
+          <nav className="org-sidebar-nav">
+          {navItems.map(({ label, to, icon: Icon }) => {
             const active = location.pathname === to || (to === '/org/dashboard' && location.pathname === '/org-dashboard');
             return (
               <NavLink
                 key={to}
                 to={to}
                 onClick={isMobile ? onMobileClose : undefined}
+                onMouseEnter={() => setHoveredItem(to)}
+                onMouseLeave={() => setHoveredItem('')}
                 aria-current={active ? 'page' : undefined}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10, minHeight: 44,
-                  padding: collapsed && !isMobile ? '10px 18px' : '10px 14px',
-                  borderRadius: 10, color: '#fff', textDecoration: 'none',
-                  background: active ? 'rgba(255,255,255,.18)' : 'transparent',
-                  fontSize: 13, fontWeight: active ? 700 : 600,
-                }}
+                aria-label={label}
+                className={`org-sidebar-link ${active ? 'is-active' : ''}`}
               >
-                <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: active ? '#fff' : 'rgba(255,255,255,.55)', flexShrink: 0 }} />
-                {(!collapsed || isMobile) && label}
+                <span className="org-sidebar-icon">
+                  <span className="org-sidebar-glyph">
+                    <Icon size={18} strokeWidth={2.1} aria-hidden="true" />
+                  </span>
+                </span>
+                {!isCollapsed && <span className="org-sidebar-label">{label}</span>}
+                {isCollapsed && hoveredItem === to && (
+                  <span className="org-sidebar-tooltip" role="tooltip">{label}</span>
+                )}
               </NavLink>
             );
           })}
-        </nav>
-        <div style={{ marginTop: 'auto', padding: 12 }}>
-          <button type="button" onClick={() => setLogoutOpen(true)} style={{ width: '100%', minHeight: 44, border: '1px solid rgba(255,255,255,.25)', borderRadius: 10, background: 'rgba(255,255,255,.1)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
-            {collapsed && !isMobile ? '×' : 'Log Out'}
-          </button>
+          </nav>
         </div>
+        <button
+          type="button"
+          onClick={() => setLogoutOpen(true)}
+          disabled={loggingOut}
+          onMouseEnter={() => setHoveredItem('logout')}
+          onMouseLeave={() => setHoveredItem('')}
+          aria-label="Log out"
+          className="org-sidebar-logout"
+        >
+          <span className="org-sidebar-logout-icon"><LogOut size={18} strokeWidth={2.1} aria-hidden="true" /></span>
+          {!isCollapsed && <span className="org-sidebar-label">{loggingOut ? 'Logging out...' : 'Log Out'}</span>}
+          {isCollapsed && hoveredItem === 'logout' && (
+            <span className="org-sidebar-tooltip" role="tooltip">{loggingOut ? 'Logging out...' : 'Log Out'}</span>
+          )}
+        </button>
       </aside>
     </>
   );

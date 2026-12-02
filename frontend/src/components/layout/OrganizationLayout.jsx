@@ -36,7 +36,7 @@ export default function OrganizationLayout() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: '#f8fafc' }}>
+    <div className="org-workspace-shell">
       <OrganizationSidebar
         isMobile={isMobile}
         mobileOpen={mobileOpen}
@@ -44,19 +44,15 @@ export default function OrganizationLayout() {
         onMobileClose={() => setMobileOpen(false)}
         onToggleDesktop={toggleCollapsed}
       />
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="org-workspace-content">
         {isMobile && (
-          <div style={{
-            position: 'sticky', top: 0, zIndex: 40, display: 'flex',
-            alignItems: 'center', justifyContent: 'space-between',
-            padding: '10px 16px', background: '#4338ca', color: '#fff',
-          }}>
+          <div className="org-mobile-header">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open organization navigation"
-              style={{ border: '1px solid rgba(255,255,255,.35)', borderRadius: 8, background: 'rgba(255,255,255,.12)', color: '#fff', padding: '8px 12px', fontWeight: 700 }}
             >
+              <span aria-hidden="true">☰</span>
               Menu
             </button>
             <strong>CollabNet</strong>

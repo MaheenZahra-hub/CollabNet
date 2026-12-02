@@ -739,33 +739,40 @@ if (shouldCreateAccount) {
     }
   };
   return (
-    <div className="auth-page">
-      <div className="auth-intro">
-        <Link to="/" className="logo">
-          <div className="logo-mark">C</div>
-          <div className="logo-name">
-            Collab<span>Net</span>
-          </div>
-        </Link>
-        <div className="auth-intro-content">
-          <span className="section-label">ORGANIZATION REGISTRATION</span>
-          <h1>
-            Build your <span>campus identity.</span>
-          </h1>
-          <p>
-            Create your organization account and share your profile with the
-            campus community.
-          </p>
-        </div>
-        <div className="auth-footer">
-          Â© 2026 CollabNet. All rights reserved.
-        </div>
-      </div>
-      <div className="auth-form-section">
-        <div className="auth-form-container" style={{ maxWidth: "820px" }}>
-          <Link className="auth-back-link" to="/auth">
-            â† Back to account options
+    <div className={isProfileRoute ? "section-container od-main org-profile-page" : "auth-page"}>
+      {!isProfileRoute && (
+        <div className="auth-intro">
+          <Link to="/" className="logo">
+            <div className="logo-mark">C</div>
+            <div className="logo-name">
+              Collab<span>Net</span>
+            </div>
           </Link>
+          <div className="auth-intro-content">
+            <span className="section-label">ORGANIZATION REGISTRATION</span>
+            <h1>
+              Build your <span>campus identity.</span>
+            </h1>
+            <p>
+              Create your organization account and share your profile with the
+              campus community.
+            </p>
+          </div>
+          <div className="auth-footer">
+            Â© 2026 CollabNet. All rights reserved.
+          </div>
+        </div>
+      )}
+      <div className={isProfileRoute ? "org-profile-form-section" : "auth-form-section"}>
+        <div
+          className={isProfileRoute ? "org-profile-form" : "auth-form-container"}
+          style={!isProfileRoute ? { maxWidth: "820px" } : undefined}
+        >
+          {!isProfileRoute && (
+            <Link className="auth-back-link" to="/auth">
+              â† Back to account options
+            </Link>
+          )}
           <div className="auth-heading">
             <h2>
               {userRole === "organization"
