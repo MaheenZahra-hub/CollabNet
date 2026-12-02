@@ -4,13 +4,44 @@ import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
 import { getStudentFirestoreDoc } from '../../../services/studentService';
+import { generateCareerRoadmapRequest } from '../../../services/aiService';
 import SubPageHeader from '../../student/components/SubPageHeader';
 import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
 import CareerDiscoveryQuiz from '../components/CareerDiscoveryQuiz';
-import AIRecommendationCard from '../components/AIRecommendationCard';
+import CareerPathSelector from '../components/CareerPathSelector';
 import SkillGapGraph from '../components/SkillGapGraph';
 
 const QUIZ_OPEN_KEY_PREFIX = 'collabnet_career_quiz_open_v2';
+
+const DEFAULT_RECOMMENDATIONS = [
+  {
+    domain: 'Full-Stack Software Engineer',
+    fitScore: 90,
+    matchExplanation:
+      'Strong alignment with end-to-end web development, APIs, databases, and collaborative software builds.',
+    relevantStrengths: ['JavaScript', 'React', 'Problem Solving'],
+    skillGaps: ['System Design', 'Cloud Deployment'],
+    nextStep: 'Select this domain, pick your skill level, and generate your roadmap.',
+  },
+  {
+    domain: 'AI / Machine Learning Engineer',
+    fitScore: 86,
+    matchExplanation:
+      'Great fit if you enjoy data workflows, applied AI features, and building intelligent applications.',
+    relevantStrengths: ['Python', 'Analytical Thinking'],
+    skillGaps: ['Model Evaluation', 'Applied LLM Workflows'],
+    nextStep: 'Select this domain, pick your skill level, and generate your roadmap.',
+  },
+  {
+    domain: 'Product & UI/UX Designer',
+    fitScore: 82,
+    matchExplanation:
+      'Well suited for structuring user flows, wireframes, design systems, and accessible interfaces.',
+    relevantStrengths: ['User Empathy', 'Visual Structure'],
+    skillGaps: ['Design Systems', 'Usability Testing'],
+    nextStep: 'Select this domain, pick your skill level, and generate your roadmap.',
+  },
+];
 
 const ROADMAP_TRACKS = {
   fullstack: {
@@ -154,6 +185,34 @@ const ROADMAP_TRACKS = {
   },
 };
 
+function mapDomainToPresetTrackKey(domainText = '') {
+  const lower = String(domainText).toLowerCase();
+  if (lower.includes('ai') || lower.includes('machine learning') || lower.includes('data')) {
+    return 'ai';
+  }
+  if (lower.includes('ui') || lower.includes('ux') || lower.includes('design') || lower.includes('product')) {
+    return 'uiux';
+  }
+  return 'fullstack';
+}
+
+function extractRoadmapPlan(responseData) {
+  if (!responseData || typeof responseData !== 'object') return null;
+  const plan =
+    responseData.roadmap && typeof responseData.roadmap === 'object'
+      ? responseData.roadmap
+      : responseData;
+  const phases = Array.isArray(plan.phases) ? plan.phases : [];
+  if (!plan.targetRole && !plan.estimatedDuration && phases.length === 0) {
+    return null;
+  }
+  return {
+    targetRole: plan.targetRole || '',
+    estimatedDuration: plan.estimatedDuration || '',
+    phases,
+  };
+}
+
 export default function CareerRoadmap() {
   const { user, currentUser } = useAuth();
   const activeUser = user || currentUser;
@@ -171,6 +230,10 @@ export default function CareerRoadmap() {
     }
   });
   const [quizResult, setQuizResult] = useState(null);
+  const [activeRoadmapRequest, setActiveRoadmapRequest] = useState(null);
+  const [generatedRoadmapData, setGeneratedRoadmapData] = useState(null);
+  const [isGeneratingRoadmap, setIsGeneratingRoadmap] = useState(false);
+  const [roadmapError, setRoadmapError] = useState('');
 
   useEffect(() => {
     try {
@@ -216,9 +279,12 @@ export default function CareerRoadmap() {
     acquired: lowerOwned.includes(skill.toLowerCase()),
   }));
 
-  const recommendations = Array.isArray(quizResult?.recommendations)
-    ? quizResult.recommendations
-    : [];
+  const recommendations =
+    Array.isArray(quizResult?.recommendations) && quizResult.recommendations.length > 0
+      ? quizResult.recommendations
+      : DEFAULT_RECOMMENDATIONS;
+
+  const roadmapPlan = extractRoadmapPlan(generatedRoadmapData);
 
   const totalTasks = track.phases.reduce((acc, p) => acc + p.tasks.length, 0);
   const completedCount = track.phases.reduce(
@@ -259,6 +325,28 @@ export default function CareerRoadmap() {
     setShowQuiz(false);
   };
 
+  const handleGenerateRoadmap = async (requestPayload) => {
+    setActiveRoadmapRequest(requestPayload);
+    setRoadmapError('');
+    setIsGeneratingRoadmap(true);
+
+    const matchedPreset = mapDomainToPresetTrackKey(requestPayload.careerDomain);
+    if (ROADMAP_TRACKS[matchedPreset]) {
+      setSelectedTrack(matchedPreset);
+    }
+
+    try {
+      const responseData = await generateCareerRoadmapRequest(requestPayload, profile);
+      setGeneratedRoadmapData(responseData || null);
+    } catch (err) {
+      setRoadmapError(
+        err instanceof Error ? err.message : 'Unable to generate roadmap right now.'
+      );
+    } finally {
+      setIsGeneratingRoadmap(false);
+    }
+  };
+
   return (
     <div className="sd-shell">
       <Navbar />
@@ -268,7 +356,7 @@ export default function CareerRoadmap() {
           sectionLabel="AI HUB • GUIDED PATHWAY"
           currentPage="Career Roadmap"
           title="Personalized Career Roadmap"
-          description="Select a target engineering or product track to benchmark your current profile skills and track milestone completion."
+          description="Select a recommended domain or create a custom roadmap, pick your skill level, and track milestone completion."
           actions={
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <button
@@ -346,21 +434,6 @@ export default function CareerRoadmap() {
           </section>
         )}
 
-        {recommendations.length > 0 && !showQuiz && (
-          <section
-            aria-label="Top career domain recommendations"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '14px',
-            }}
-          >
-            {recommendations.map((rec) => (
-              <AIRecommendationCard key={rec.domain} recommendation={rec} />
-            ))}
-          </section>
-        )}
-
         {showQuiz ? (
           <CareerDiscoveryQuiz
             userId={activeUser?.uid}
@@ -370,7 +443,251 @@ export default function CareerRoadmap() {
           />
         ) : (
           <>
-            {/* Track Selector Pills */}
+            <CareerPathSelector
+              recommendations={recommendations}
+              userId={activeUser?.uid || null}
+              isSubmitting={isGeneratingRoadmap}
+              onGenerateRoadmap={handleGenerateRoadmap}
+            />
+
+            {roadmapError && (
+              <div
+                role="alert"
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  backgroundColor: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#991B1B',
+                  fontSize: '13px',
+                }}
+              >
+                {roadmapError}
+              </div>
+            )}
+
+            {activeRoadmapRequest && (
+              <section
+                className="sd-card"
+                style={{
+                  padding: '16px 20px',
+                  border: '1px solid var(--blue-border)',
+                  backgroundColor: 'var(--blue-light)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        color: 'var(--blue-dark)',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      ACTIVE ROADMAP REQUEST ({activeRoadmapRequest.source.toUpperCase()})
+                    </span>
+                    <p
+                      style={{
+                        margin: '4px 0 0 0',
+                        fontSize: '13.5px',
+                        fontWeight: 700,
+                        color: 'var(--black)',
+                      }}
+                    >
+                      {activeRoadmapRequest.careerDomain} • Level:{' '}
+                      {activeRoadmapRequest.skillLevel}
+                    </p>
+                  </div>
+
+                  {generatedRoadmapData && (
+                    <span className="sd-badge sd-badge-blue">Roadmap Generated</span>
+                  )}
+                </div>
+
+                {generatedRoadmapData &&
+                  typeof generatedRoadmapData === 'object' &&
+                  typeof generatedRoadmapData.summary === 'string' &&
+                  generatedRoadmapData.summary.trim() && (
+                    <p
+                      style={{
+                        margin: '8px 0 0 0',
+                        fontSize: '13px',
+                        color: 'var(--dark-gray)',
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      {generatedRoadmapData.summary}
+                    </p>
+                  )}
+              </section>
+            )}
+
+            {roadmapPlan && (
+              <section
+                className="sd-card"
+                style={{ padding: '22px' }}
+                aria-label="Generated Career Roadmap"
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                    paddingBottom: '14px',
+                    borderBottom: '1px solid var(--border)',
+                  }}
+                >
+                  <div>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: 'var(--blue)',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      GENERATED ROADMAP PLAN
+                    </span>
+                    <h2
+                      style={{
+                        margin: '2px 0 0 0',
+                        fontSize: '18px',
+                        fontWeight: 800,
+                        color: 'var(--black)',
+                      }}
+                    >
+                      {roadmapPlan.targetRole || activeRoadmapRequest?.careerDomain || 'Career Roadmap'}
+                    </h2>
+                  </div>
+
+                  {roadmapPlan.estimatedDuration && (
+                    <span className="sd-badge sd-badge-blue">
+                      {roadmapPlan.estimatedDuration}
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    marginTop: '16px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                    gap: '14px',
+                  }}
+                >
+                  {roadmapPlan.phases.map((phase, idx) => {
+                    const phaseNum = phase.phaseNumber ?? idx + 1;
+                    const tags = Array.isArray(phase.focusTags)
+                      ? phase.focusTags.filter(Boolean)
+                      : [];
+                    return (
+                      <article
+                        key={`gen-phase-${phaseNum}-${idx}`}
+                        style={{
+                          padding: '16px',
+                          borderRadius: '12px',
+                          border: '1px solid var(--border)',
+                          backgroundColor: 'var(--off-white)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                        }}
+                      >
+                        <div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '8px',
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                color: 'var(--blue)',
+                              }}
+                            >
+                              PHASE {phaseNum}
+                            </span>
+                            {phase.durationWeeks && (
+                              <span className="sd-badge sd-badge-slate">
+                                {phase.durationWeeks} weeks
+                              </span>
+                            )}
+                          </div>
+
+                          <h3
+                            style={{
+                              margin: '4px 0 0 0',
+                              fontSize: '15px',
+                              fontWeight: 700,
+                              color: 'var(--black)',
+                            }}
+                          >
+                            {phase.title}
+                          </h3>
+
+                          {tags.length > 0 && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                gap: '6px',
+                                marginTop: '10px',
+                              }}
+                            >
+                              {tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  style={{
+                                    padding: '2px 8px',
+                                    borderRadius: '999px',
+                                    fontSize: '11px',
+                                    fontWeight: 600,
+                                    backgroundColor: 'var(--blue-light)',
+                                    color: 'var(--blue-dark)',
+                                  }}
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {phase.projectIdea && (
+                            <p
+                              style={{
+                                margin: '10px 0 0 0',
+                                fontSize: '12.5px',
+                                color: 'var(--dark-gray)',
+                                lineHeight: 1.5,
+                              }}
+                            >
+                              <strong>Project Idea:</strong> {phase.projectIdea}
+                            </p>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             <section
               aria-label="Target career tracks"
               className="sd-card"
@@ -419,7 +736,6 @@ export default function CareerRoadmap() {
               <SubPageGridSkeleton count={3} />
             ) : (
               <div className="sd-grid">
-                {/* Left Column: Track Overview & Phase Checklists */}
                 <div className="sd-col-left">
                   <section className="sd-card" style={{ padding: '24px' }}>
                     <div
@@ -455,7 +771,6 @@ export default function CareerRoadmap() {
                       </div>
                     </div>
 
-                    {/* Progress Bar */}
                     <div style={{ marginTop: '18px' }}>
                       <div
                         style={{
@@ -578,7 +893,6 @@ export default function CareerRoadmap() {
                   ))}
                 </div>
 
-                {/* Right Column: Skill Gap Breakdown */}
                 <aside className="sd-col-right" aria-label="Skill readiness analysis">
                   <section className="sd-card" style={{ padding: '22px' }}>
                     <h2 style={{ margin: '0 0 6px 0', fontSize: '15.5px', fontWeight: 700 }}>
@@ -602,7 +916,14 @@ export default function CareerRoadmap() {
                       recommendations={recommendations}
                     />
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        marginTop: '12px',
+                      }}
+                    >
                       {skillComparison.map((item) => (
                         <div
                           key={item.name}

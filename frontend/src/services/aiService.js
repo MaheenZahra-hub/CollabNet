@@ -41,6 +41,16 @@ function formatSkillsString(rawSkills = []) {
   return joined.slice(0, 1000).trim();
 }
 
+function resolveDegreeYear(studentProfile = null) {
+  const rawYear =
+    studentProfile?.degreeYear ||
+    studentProfile?.yearOfStudy ||
+    studentProfile?.academicYear ||
+    studentProfile?.year ||
+    'Undergraduate';
+  return String(rawYear).trim().slice(0, 50) || 'Undergraduate';
+}
+
 export async function submitCareerDiscoveryQuiz(payload, studentProfile = null) {
   const answers = payload?.answers || {};
 
@@ -52,14 +62,7 @@ export async function submitCareerDiscoveryQuiz(payload, studentProfile = null) 
       : answers.technicalInterests || [];
 
   const skills = formatSkillsString(skillSource);
-
-  const rawYear =
-    studentProfile?.degreeYear ||
-    studentProfile?.yearOfStudy ||
-    studentProfile?.academicYear ||
-    studentProfile?.year ||
-    'Undergraduate';
-  const degreeYear = String(rawYear).trim().slice(0, 50) || 'Undergraduate';
+  const degreeYear = resolveDegreeYear(studentProfile);
 
   const rawRole =
     TRACK_TO_ROLE[answers.targetCareerTrack] ||
@@ -125,14 +128,7 @@ export async function getCareerDomainRecommendations(payload, studentProfile = n
       : answers.technicalInterests || [];
 
   const skills = formatSkillsString(skillSource);
-
-  const rawYear =
-    studentProfile?.degreeYear ||
-    studentProfile?.yearOfStudy ||
-    studentProfile?.academicYear ||
-    studentProfile?.year ||
-    'Undergraduate';
-  const degreeYear = String(rawYear).trim().slice(0, 50) || 'Undergraduate';
+  const degreeYear = resolveDegreeYear(studentProfile);
 
   const rawRole =
     TRACK_TO_ROLE[answers.targetCareerTrack] ||
@@ -185,6 +181,61 @@ export async function getCareerDomainRecommendations(payload, studentProfile = n
         error,
         'Could not reach the server. Your answers are saved—please try again.'
       ),
+      { cause: error }
+    );
+  }
+}
+
+// Standardized roadmap generation request for Recommended and Custom paths (Issue 5.3)
+export async function generateCareerRoadmapRequest(roadmapRequest, studentProfile = null) {
+  const careerDomain = String(roadmapRequest?.careerDomain || '').trim();
+  const skillLevel = String(roadmapRequest?.skillLevel || '').trim().toLowerCase();
+  const source = roadmapRequest?.source === 'custom' ? 'custom' : 'recommended';
+
+  if (!careerDomain || !skillLevel) {
+    throw new Error('Career domain and skill level are required to generate a roadmap.');
+  }
+
+  const skills = formatSkillsString(
+    Array.isArray(studentProfile?.skills) ? studentProfile.skills : []
+  );
+  const degreeYear = resolveDegreeYear(studentProfile);
+
+  try {
+    const response = await api.post('/ai/roadmap', {
+      source,
+      careerDomain,
+      skillLevel,
+      targetRole: careerDomain.slice(0, 200),
+      skills,
+      degreeYear,
+      recommendation: roadmapRequest?.recommendation ?? null,
+    });
+    return response?.data ?? response;
+  } catch (error) {
+    const status = error?.response?.status;
+
+    if (status === 400) {
+      throw new Error(
+        extractErrorMessage(error, 'Invalid roadmap request. Please check your domain and skill level.'),
+        { cause: error }
+      );
+    }
+    if (status === 401 || status === 403) {
+      throw new Error(
+        extractErrorMessage(error, 'Your session expired. Please sign in again.'),
+        { cause: error }
+      );
+    }
+    if (status === 429) {
+      throw new Error(
+        extractErrorMessage(error, 'Too many requests right now. Please wait and try again.'),
+        { cause: error }
+      );
+    }
+
+    throw new Error(
+      extractErrorMessage(error, 'Could not generate roadmap right now. Please try again.'),
       { cause: error }
     );
   }
