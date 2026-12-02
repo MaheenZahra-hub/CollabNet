@@ -33,6 +33,7 @@ import AdminDashboard from './features/admin/pages/AdminDashboard';
 import MyProjects from './features/student/pages/MyProjects';
 import MyTeams from './features/student/pages/MyTeams';
 import OpportunityFeed from './features/student/pages/OpportunityFeed';
+import OpportunityDetail from './features/student/pages/OpportunityDetail';
 import StudentNotifications from './features/student/pages/StudentNotifications';
 import StudentSettings from './features/student/pages/StudentSettings';
 import OrganizationOpportunities from './features/organization/pages/OrganizationOpportunities';
@@ -76,6 +77,7 @@ export default function AppRoutes() {
             <Route path="/student/teams" element={<MyTeams />} />
             <Route path="/student/applications" element={<MyTeams />} />
             <Route path="/student/opportunities" element={<OpportunityFeed />} />
+            <Route path="/student/opportunities/:id" element={<OpportunityDetail />} />
             <Route path="/student/notifications" element={<StudentNotifications />} />
             <Route path="/student/settings" element={<StudentSettings />} />
 

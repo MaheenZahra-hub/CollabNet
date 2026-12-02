@@ -1,30 +1,59 @@
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 
-const formatDate = (value) => {
-  const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : '';
-};
+function toDateObj(value) {
+  if (!value) return null;
+  const date = typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatDateDisplay(value, { includeTime = false } = {}) {
+  const date = toDateObj(value);
+  if (!date) return value ? String(value) : '';
+  return includeTime
+    ? date.toLocaleString()
+    : date.toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+}
+
+function checkIsExpired(opportunity) {
+  if (typeof opportunity?.isExpired === 'boolean') return opportunity.isExpired;
+  const rawDeadline = opportunity?.applicationDeadline || opportunity?.deadline;
+  const parsed = toDateObj(rawDeadline);
+  return parsed ? parsed.getTime() < Date.now() : false;
+}
 
 export default function OpportunityCard({
-  opportunity,
+  opportunity = {},
   isSaved = false,
+  isApplied = false,
   matchedSkills = [],
   onToggleSave,
   onApply,
 }) {
+  const navigate = useNavigate();
   const [detailsOpen, setDetailsOpen] = useState(false);
+
   const {
+    id,
     title,
     organization,
+    organizationName,
     orgName,
-    category = 'Opportunity',
+    category,
+    opportunityType,
+    deadline,
+    applicationDeadline,
+    startDate,
+    eventDate,
+    endDate,
     location = '',
     locationType = '',
-    description,
-    skills,
-    requiredSkills,
-    preferredSkills = [],
-    eligibility,
+    isRemote = false,
+    eligibility = '',
     eligibleUniversities = [],
     participantLimit,
     contactName,
@@ -32,24 +61,69 @@ export default function OpportunityCard({
     contactPhone,
     type,
     applicationMethod = 'external',
+    applicationUrl,
+    applyUrl,
+    description,
+    skills = [],
+    requiredSkills = [],
+    preferredSkills = [],
+    source,
+    verificationStatus,
   } = opportunity;
-  const required = Array.isArray(requiredSkills) ? requiredSkills : Array.isArray(skills) ? skills : [];
+
+  const isExpired = checkIsExpired(opportunity);
+  const displayTitle = title?.trim() || 'Untitled Opportunity';
+  const displayOrg =
+    organization?.trim() ||
+    organizationName?.trim() ||
+    orgName?.trim() ||
+    'Verified Organization';
+  const displayCategory = category?.trim() || opportunityType?.trim() || 'Opportunity';
+
+  const required =
+    Array.isArray(requiredSkills) && requiredSkills.length > 0
+      ? requiredSkills
+      : Array.isArray(skills)
+      ? skills
+      : [];
   const universities = Array.isArray(eligibleUniversities) ? eligibleUniversities : [];
-  const deadline = formatDate(opportunity.applicationDeadline || opportunity.deadline);
-  const startDate = formatDate(opportunity.startDate || opportunity.eventDate);
-  const endDate = formatDate(opportunity.endDate);
-  const canApply = applicationMethod !== 'internal'
-    && Boolean(opportunity.applicationUrl || opportunity.applyUrl);
-  const displayOrg = organization || orgName || 'Verified Organization';
+  const preferred = Array.isArray(preferredSkills) ? preferredSkills : [];
+
+  const rawDeadline = applicationDeadline || deadline;
+  const formattedDeadline = rawDeadline ? formatDateDisplay(rawDeadline) : 'No deadline specified';
+  const formattedStart = formatDateDisplay(startDate || eventDate, { includeTime: true });
+  const formattedEnd = formatDateDisplay(endDate, { includeTime: true });
+
   const formattedLocationType = locationType
     ? locationType.charAt(0).toUpperCase() + locationType.slice(1)
     : '';
-  const displayLocation = location
-    ? `${formattedLocationType ? `${formattedLocationType} · ` : ''}${location}`
-    : formattedLocationType || 'Location not specified';
+  const baseLocation = location?.trim() || '';
+  let displayLocation = 'Location not specified';
+  if (baseLocation || formattedLocationType) {
+    displayLocation = baseLocation
+      ? `${formattedLocationType ? `${formattedLocationType} · ` : ''}${baseLocation}`
+      : formattedLocationType;
+  }
+  if (isRemote && !displayLocation.toLowerCase().includes('remote')) {
+    displayLocation = `${displayLocation} (Remote)`;
+  }
+
+  const hasApplyUrl = Boolean(applicationUrl || applyUrl);
+  const canApply = !isExpired && applicationMethod !== 'internal' && hasApplyUrl;
+
+  const sourceLabel = source?.sourceName?.trim() || null;
+  const showVerifiedBadge = verificationStatus === 'verified' && !isExpired;
+  const detailPath = id ? `/student/opportunities/${encodeURIComponent(id)}` : null;
+
+  const handleCardClick = (e) => {
+    if (!detailPath) return;
+    if (e.target.closest('button, a')) return;
+    navigate(detailPath);
+  };
 
   return (
     <article
+      onClick={handleCardClick}
       className="sd-card sd-card-hover"
       style={{
         padding: '22px',
@@ -57,19 +131,56 @@ export default function OpportunityCard({
         flexDirection: 'column',
         justifyContent: 'space-between',
         gap: '16px',
+        cursor: detailPath ? 'pointer' : 'default',
+        opacity: isExpired ? 0.9 : 1,
       }}
     >
       <div>
+        {/* Category & Status Badges */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '8px',
             marginBottom: '12px',
           }}
         >
-          <span className="sd-badge sd-badge-blue">{category}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span className="sd-badge sd-badge-blue">{displayCategory}</span>
+            {showVerifiedBadge && (
+              <span
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  backgroundColor: '#EFF6FF',
+                  color: '#1D4ED8',
+                  border: '1px solid #BFDBFE',
+                }}
+              >
+                Verified
+              </span>
+            )}
+            {isExpired && (
+              <span
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  backgroundColor: '#FEF2F2',
+                  color: '#B91C1C',
+                  border: '1px solid #FECACA',
+                }}
+              >
+                Expired
+              </span>
+            )}
+          </div>
+
           {matchedSkills.length > 0 && (
             <span
               style={{
@@ -96,7 +207,13 @@ export default function OpportunityCard({
             lineHeight: 1.35,
           }}
         >
-          {title}
+          {detailPath ? (
+            <Link to={detailPath} style={{ color: 'inherit', textDecoration: 'none' }}>
+              {displayTitle}
+            </Link>
+          ) : (
+            displayTitle
+          )}
         </h3>
 
         <p
@@ -127,10 +244,24 @@ export default function OpportunityCard({
           </p>
         )}
 
+        {eligibility && (
+          <p
+            style={{
+              margin: '8px 0 0 0',
+              fontSize: '12px',
+              color: 'var(--dark-gray)',
+              lineHeight: 1.45,
+            }}
+          >
+            <strong>Eligibility:</strong> {eligibility}
+          </p>
+        )}
+
+        {/* Required Skills */}
         {required.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '14px' }}>
             {required.map((skill) => {
-              const isMatch = matchedSkills.includes(skill.toLowerCase());
+              const isMatch = matchedSkills.includes(String(skill).toLowerCase());
               return (
                 <span
                   key={skill}
@@ -151,9 +282,10 @@ export default function OpportunityCard({
           </div>
         )}
 
+        {/* Expandable Inline Details */}
         {detailsOpen && (
           <section
-            aria-label={`${title} details`}
+            aria-label={`${displayTitle} details`}
             style={{
               display: 'grid',
               gap: '9px',
@@ -167,87 +299,151 @@ export default function OpportunityCard({
               overflowWrap: 'anywhere',
             }}
           >
-            {type && <p><strong>Type:</strong> {type}</p>}
-            {eligibility && <p><strong>Eligibility:</strong> {eligibility}</p>}
+            {type && <p style={{ margin: 0 }}><strong>Type:</strong> {type}</p>}
+            {eligibility && <p style={{ margin: 0 }}><strong>Eligibility:</strong> {eligibility}</p>}
             {universities.length > 0 && (
-              <p><strong>Eligible universities:</strong> {universities.join(', ')}</p>
+              <p style={{ margin: 0 }}><strong>Eligible universities:</strong> {universities.join(', ')}</p>
             )}
-            {Array.isArray(preferredSkills) && preferredSkills.length > 0 && (
-              <p><strong>Preferred skills:</strong> {preferredSkills.join(', ')}</p>
+            {preferred.length > 0 && (
+              <p style={{ margin: 0 }}><strong>Preferred skills:</strong> {preferred.join(', ')}</p>
             )}
-            {startDate && <p><strong>Starts:</strong> {startDate}</p>}
-            {endDate && <p><strong>Ends:</strong> {endDate}</p>}
-            {participantLimit && <p><strong>Participant limit:</strong> {participantLimit}</p>}
-            {contactName && <p><strong>Contact:</strong> {contactName}</p>}
-            {contactEmail && <p><strong>Email:</strong> {contactEmail}</p>}
-            {contactPhone && <p><strong>Phone:</strong> {contactPhone}</p>}
+            {formattedStart && <p style={{ margin: 0 }}><strong>Starts:</strong> {formattedStart}</p>}
+            {formattedEnd && <p style={{ margin: 0 }}><strong>Ends:</strong> {formattedEnd}</p>}
+            {participantLimit && (
+              <p style={{ margin: 0 }}><strong>Participant limit:</strong> {participantLimit}</p>
+            )}
+            {contactName && <p style={{ margin: 0 }}><strong>Contact:</strong> {contactName}</p>}
+            {contactEmail && <p style={{ margin: 0 }}><strong>Email:</strong> {contactEmail}</p>}
+            {contactPhone && <p style={{ margin: 0 }}><strong>Phone:</strong> {contactPhone}</p>}
             {applicationMethod === 'internal' && (
-              <p role="note">Internal applications are not currently available.</p>
+              <p role="note" style={{ margin: 0 }}>
+                Internal applications are not currently available.
+              </p>
             )}
           </section>
         )}
       </div>
 
-      <div style={{ paddingTop: '14px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* Metadata + Actions */}
+      <div
+        style={{
+          paddingTop: '14px',
+          borderTop: '1px solid #F1F5F9',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
             fontSize: '11.5px',
+            color: isExpired ? '#B91C1C' : 'var(--gray)',
+            gap: '8px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>{displayLocation}</span>
+          <span>Deadline: {formattedDeadline}</span>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '11px',
             color: 'var(--gray)',
             gap: '8px',
           }}
         >
-          <span>{displayLocation}</span>
-          {deadline && <span>Deadline: {deadline}</span>}
+          <span>
+            {sourceLabel ? (
+              <>
+                Source: <strong>{sourceLabel}</strong>
+              </>
+            ) : (
+              'Source: Not specified'
+            )}
+          </span>
+          {detailPath && (
+            <Link
+              to={detailPath}
+              style={{
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: 'var(--blue)',
+                textDecoration: 'none',
+              }}
+            >
+              Full Page →
+            </Link>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={() => onApply?.(opportunity)}
-            disabled={!canApply}
+            onClick={(e) => {
+              e.stopPropagation();
+              onApply?.(opportunity);
+            }}
+            disabled={!canApply || isApplied}
             className="sd-focusable"
             style={{
               flex: 1,
+              minWidth: '140px',
               padding: '9px 14px',
               borderRadius: '10px',
               border: 'none',
-              backgroundColor: canApply ? 'var(--blue)' : '#E2E8F0',
-              color: canApply ? '#FFFFFF' : '#475569',
+              backgroundColor: !canApply || isApplied ? '#E2E8F0' : 'var(--blue)',
+              color: !canApply || isApplied ? '#475569' : '#FFFFFF',
               fontSize: '12.5px',
               fontWeight: 700,
-              cursor: canApply ? 'pointer' : 'not-allowed',
+              cursor: !canApply || isApplied ? 'default' : 'pointer',
             }}
           >
-            {applicationMethod === 'internal'
-              ? 'Internal applications unavailable'
-              : canApply ? 'Open application' : 'Application unavailable'}
+            {isExpired
+              ? 'Expired'
+              : isApplied
+              ? 'Interest Submitted'
+              : applicationMethod === 'internal'
+              ? 'Internal unavailable'
+              : hasApplyUrl
+              ? 'Open application'
+              : 'Application unavailable'}
           </button>
 
           <button
             type="button"
             aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen((open) => !open)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setDetailsOpen((open) => !open);
+            }}
             className="sd-focusable"
             style={{
               padding: '9px 13px',
               borderRadius: '10px',
               border: '1px solid var(--border)',
-              backgroundColor: 'var(--white)',
-              color: 'var(--dark-gray)',
+              backgroundColor: detailsOpen ? 'var(--blue-light)' : 'var(--white)',
+              color: detailsOpen ? 'var(--blue-dark)' : 'var(--dark-gray)',
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
             }}
           >
-            {detailsOpen ? 'Hide details' : 'View details'}
+            {detailsOpen ? 'Hide details' : 'Quick details'}
           </button>
 
           <button
             type="button"
-            onClick={() => onToggleSave?.(opportunity)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave?.(opportunity);
+            }}
             aria-label={isSaved ? 'Remove from saved' : 'Save opportunity'}
             className="sd-focusable"
             style={{
