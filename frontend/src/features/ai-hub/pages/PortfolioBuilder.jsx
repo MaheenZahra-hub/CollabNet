@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
@@ -17,6 +18,9 @@ import {
 } from '../../../models/studentModels';
 import SubPageHeader from '../../student/components/SubPageHeader';
 import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
+
+const PORTFOLIO_VIEW_PATH = '/student/portfolio';
+const PROFILE_EDIT_PATH = '/student/profile';
 
 const SECTION_LABELS = {
   education: 'Education',
@@ -72,10 +76,10 @@ export default function PortfolioBuilder() {
           const res = await getStudentProfile(activeUser.uid);
           profileDoc = res?.data || null;
         } catch {
-          profileDoc = await getStudentFirestoreDoc(activeUser.uid);
+          profileDoc = await getStudentFirestoreDoc(activeUser.uid).catch(() => null);
         }
 
-        const savedPortfolio = await fetchStudentPortfolio(activeUser.uid);
+        const savedPortfolio = await fetchStudentPortfolio(activeUser.uid).catch(() => null);
 
         if (!mounted) return;
         setProfile(profileDoc);
@@ -842,7 +846,7 @@ export default function PortfolioBuilder() {
           description="Build your portfolio from your student profile, select included sections, and save changes without altering your profile."
           actions={
             <Link
-              to="/student/profile"
+              to={PORTFOLIO_VIEW_PATH}
               className="sd-focusable"
               style={{
                 padding: '10px 18px',
@@ -1025,7 +1029,7 @@ export default function PortfolioBuilder() {
                     {saving ? 'Saving Portfolio...' : 'Save Portfolio'}
                   </button>
                   <Link
-                    to="/student/profile"
+                    to={PROFILE_EDIT_PATH}
                     className="btn btn-outline"
                     style={{ width: '100%', textAlign: 'center' }}
                   >

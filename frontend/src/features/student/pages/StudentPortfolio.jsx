@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
@@ -14,6 +15,9 @@ import { getStudentProjects } from '../../../services/teamService';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 import PortfolioItemModal from '../components/PortfolioItemModal';
+
+const BUILDER_PATH = '/ai-hub/portfolio-builder';
+const PROFILE_PATH = '/student/profile';
 
 export default function StudentPortfolio() {
   const { user, currentUser } = useAuth();
@@ -38,16 +42,16 @@ export default function StudentPortfolio() {
       try {
         setLoading(true);
         const [docData, portfolioDoc, itemsList, projectList] = await Promise.all([
-          getStudentFirestoreDoc(activeUser.uid),
+          getStudentFirestoreDoc(activeUser.uid).catch(() => null),
           fetchStudentPortfolio(activeUser.uid).catch(() => null),
-          getStudentPortfolioItems(activeUser.uid),
-          getStudentProjects(activeUser.uid),
+          getStudentPortfolioItems(activeUser.uid).catch(() => []),
+          getStudentProjects(activeUser.uid).catch(() => []),
         ]);
         if (!mounted) return;
         setProfile(docData);
         setSavedPortfolio(portfolioDoc);
-        setPortfolioItems(itemsList);
-        setProjects(projectList);
+        setPortfolioItems(Array.isArray(itemsList) ? itemsList : []);
+        setProjects(Array.isArray(projectList) ? projectList : []);
       } catch (err) {
         console.error('Failed to load student portfolio:', err);
       } finally {
@@ -112,14 +116,14 @@ export default function StudentPortfolio() {
 
       <main className="sd-main">
         <SubPageHeader
-          sectionLabel="PUBLIC SHOWCASE & PROFILE"
-          currentPage="My Profile & Portfolio"
-          title={savedPortfolio?.title || 'Student Profile & Portfolio'}
-          description="Your verified academic credentials, technical stack, external links, and project showcase."
+          sectionLabel="PUBLIC SHOWCASE & PORTFOLIO"
+          currentPage="My Portfolio"
+          title={savedPortfolio?.title || 'Student Portfolio'}
+          description="Your customized portfolio sections, technical stack, external links, and project showcase."
           actions={
             <>
               <Link
-                to="/ai-hub/portfolio-builder"
+                to={BUILDER_PATH}
                 className="sd-focusable"
                 style={{
                   padding: '10px 16px',
@@ -151,7 +155,7 @@ export default function StudentPortfolio() {
                 + Add Portfolio Item
               </button>
               <Link
-                to="/student-onboarding"
+                to={PROFILE_PATH}
                 className="sd-focusable"
                 style={{
                   padding: '10px 18px',
@@ -162,7 +166,7 @@ export default function StudentPortfolio() {
                   fontWeight: 700,
                 }}
               >
-                Edit Profile
+                My Profile
               </Link>
             </>
           }
@@ -221,34 +225,14 @@ export default function StudentPortfolio() {
                       letterSpacing: '0.05em',
                     }}
                   >
-                    About
+                    Portfolio Summary
                   </h3>
                   <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--dark-gray)', lineHeight: 1.65 }}>
                     {savedPortfolio?.summary ||
                       profile?.bio ||
-                      'No bio added yet. Click "Edit Profile" to introduce your background and collaboration interests.'}
+                      'No summary added yet. Click "Build Portfolio" to customize and save your portfolio.'}
                   </p>
                 </div>
-
-                {profile?.experience && (
-                  <div style={{ marginTop: '18px', paddingTop: '18px', borderTop: '1px solid #F1F5F9' }}>
-                    <h3
-                      style={{
-                        margin: '0 0 6px 0',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        color: 'var(--gray)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                      }}
-                    >
-                      Experience &amp; Leadership
-                    </h3>
-                    <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--dark-gray)', lineHeight: 1.65 }}>
-                      {profile.experience}
-                    </p>
-                  </div>
-                )}
               </section>
 
               {(builderEducation.length > 0 ||

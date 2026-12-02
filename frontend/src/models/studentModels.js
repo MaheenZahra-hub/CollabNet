@@ -14,22 +14,22 @@ export const SCHEMA_VERSION = 1;
  */
 export const COLLECTIONS = {
   STUDENTS: 'students',
-  PORTFOLIO_ITEMS_SUB: 'portfolioItems',         // students/{uid}/portfolioItems/{itemId}
-  SAVED_OPPORTUNITIES_SUB: 'savedOpportunities', // students/{uid}/savedOpportunities/{oppId}
-  PORTFOLIOS: 'portfolios',                       // portfolios/{uid}
-  PORTFOLIO_PROJECTS: 'portfolio_projects',       // portfolio_projects/{projectId}
-  CAREER_ROADMAPS: 'career_roadmaps',             // career_roadmaps/{roadmapId}
-  ROADMAP_PROGRESS: 'roadmap_progress',           // roadmap_progress/{uid}_{roadmapId}
-  EVENTS: 'events',                               // events/{eventId}
-  OPPORTUNITIES: 'opportunities',                 // opportunities/{opportunityId}
-  SAVED_OPPORTUNITIES: 'saved_opportunities',     // saved_opportunities/{uid}_{opportunityId}
-  STUDENT_PROJECTS: 'studentProjects',            // studentProjects/{projectId}
-  PROJECT_TASKS: 'project_tasks',                 // project_tasks/{taskId}
-  STUDENT_TEAMS: 'studentTeams',                  // studentTeams/{teamId}
-  TEAM_MEMBERSHIPS: 'team_memberships',           // team_memberships/{teamId}_{uid}
-  TEAM_INVITES: 'teamInvites',                    // teamInvites/{inviteId}
-  NOTIFICATIONS: 'notifications',                 // notifications/{notificationId}
-  USER_SETTINGS: 'user_settings',                 // user_settings/{uid}
+  PORTFOLIO_ITEMS_SUB: 'portfolioItems',
+  SAVED_OPPORTUNITIES_SUB: 'savedOpportunities',
+  PORTFOLIOS: 'portfolios',
+  PORTFOLIO_PROJECTS: 'portfolio_projects',
+  CAREER_ROADMAPS: 'career_roadmaps',
+  ROADMAP_PROGRESS: 'roadmap_progress',
+  EVENTS: 'events',
+  OPPORTUNITIES: 'opportunities',
+  SAVED_OPPORTUNITIES: 'saved_opportunities',
+  STUDENT_PROJECTS: 'studentProjects',
+  PROJECT_TASKS: 'project_tasks',
+  STUDENT_TEAMS: 'studentTeams',
+  TEAM_MEMBERSHIPS: 'team_memberships',
+  TEAM_INVITES: 'teamInvites',
+  NOTIFICATIONS: 'notifications',
+  USER_SETTINGS: 'user_settings',
 };
 
 /**
@@ -201,39 +201,27 @@ const normalizeProjectEntry = (entry = {}, index = 0) => ({
 export const normalizePortfolioSections = (rawSections = {}) => {
   const source = rawSections && typeof rawSections === 'object' ? rawSections : {};
 
-  const education = Array.isArray(source.education)
-    ? source.education.map((item, idx) => normalizeEducationEntry(item, idx))
-    : [];
-
-  const skills = Array.isArray(source.skills)
-    ? source.skills.map((item, idx) => normalizeSkillEntry(item, idx)).filter(Boolean)
-    : [];
-
-  const experience = Array.isArray(source.experience)
-    ? source.experience.map((item, idx) => normalizeExperienceEntry(item, idx)).filter(Boolean)
-    : [];
-
-  const certifications = Array.isArray(source.certifications)
-    ? source.certifications
-        .map((item, idx) => normalizeCertificationEntry(item, idx))
-        .filter(Boolean)
-    : [];
-
-  const achievements = Array.isArray(source.achievements)
-    ? source.achievements.map((item, idx) => normalizeAchievementEntry(item, idx)).filter(Boolean)
-    : [];
-
-  const projects = Array.isArray(source.projects)
-    ? source.projects.map((item, idx) => normalizeProjectEntry(item, idx))
-    : [];
-
   return {
-    education,
-    skills,
-    experience,
-    certifications,
-    achievements,
-    projects,
+    education: Array.isArray(source.education)
+      ? source.education.map((item, idx) => normalizeEducationEntry(item, idx))
+      : [],
+    skills: Array.isArray(source.skills)
+      ? source.skills.map((item, idx) => normalizeSkillEntry(item, idx)).filter(Boolean)
+      : [],
+    experience: Array.isArray(source.experience)
+      ? source.experience.map((item, idx) => normalizeExperienceEntry(item, idx)).filter(Boolean)
+      : [],
+    certifications: Array.isArray(source.certifications)
+      ? source.certifications
+          .map((item, idx) => normalizeCertificationEntry(item, idx))
+          .filter(Boolean)
+      : [],
+    achievements: Array.isArray(source.achievements)
+      ? source.achievements.map((item, idx) => normalizeAchievementEntry(item, idx)).filter(Boolean)
+      : [],
+    projects: Array.isArray(source.projects)
+      ? source.projects.map((item, idx) => normalizeProjectEntry(item, idx))
+      : [],
   };
 };
 
@@ -261,9 +249,7 @@ export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio =
   const profileEducation = [];
   if (Array.isArray(safeProfile.education) && safeProfile.education.length > 0) {
     safeProfile.education.forEach((edu, idx) => {
-      profileEducation.push(
-        normalizeEducationEntry({ ...edu, source: 'profile' }, idx)
-      );
+      profileEducation.push(normalizeEducationEntry({ ...edu, source: 'profile' }, idx));
     });
   } else if (
     safeProfile.university ||
@@ -323,9 +309,7 @@ export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio =
   const profileCertifications = [];
   if (Array.isArray(safeProfile.certificationsList) && safeProfile.certificationsList.length > 0) {
     safeProfile.certificationsList.forEach((cert, idx) => {
-      profileCertifications.push(
-        normalizeCertificationEntry({ ...cert, source: 'profile' }, idx)
-      );
+      profileCertifications.push(normalizeCertificationEntry({ ...cert, source: 'profile' }, idx));
     });
   } else if (typeof safeProfile.certifications === 'string' && safeProfile.certifications.trim()) {
     safeProfile.certifications
@@ -333,9 +317,7 @@ export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio =
       .map((s) => normalizeText(s))
       .filter(Boolean)
       .forEach((title, idx) => {
-        profileCertifications.push(
-          normalizeCertificationEntry({ title, source: 'profile' }, idx)
-        );
+        profileCertifications.push(normalizeCertificationEntry({ title, source: 'profile' }, idx));
       });
   }
 
@@ -377,6 +359,9 @@ export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio =
 
   if (existingPortfolio && typeof existingPortfolio === 'object') {
     const savedSections = normalizePortfolioSections(existingPortfolio.sections);
+    const hasSavedSections =
+      existingPortfolio.sections && typeof existingPortfolio.sections === 'object';
+
     return {
       studentUid: validUid,
       slug: existingPortfolio.slug || validUid,
@@ -384,7 +369,9 @@ export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio =
         normalizeText(existingPortfolio.title || '') ||
         (studentName ? `${studentName} — Portfolio` : 'My Portfolio'),
       summary:
-        (existingPortfolio.summary ?? safeProfile.bio ?? '').toString().trim().slice(0, 1000),
+        existingPortfolio.summary !== undefined
+          ? String(existingPortfolio.summary).trim().slice(0, 1000)
+          : (safeProfile.bio || '').trim().slice(0, 1000),
       tagline: normalizeText(existingPortfolio.tagline || safeProfile.headline || '').slice(0, 160),
       isPublic: existingPortfolio.isPublic !== undefined ? Boolean(existingPortfolio.isPublic) : true,
       featuredProjectIds: sanitizeStringArray(existingPortfolio.featuredProjectIds, 100, 20),
@@ -392,21 +379,7 @@ export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio =
         ? existingPortfolio.theme
         : 'default',
       includedSections: normalizeIncludedSections(existingPortfolio.includedSections),
-      sections: {
-        education: savedSections.education.length > 0 ? savedSections.education : baseSections.education,
-        skills: savedSections.skills.length > 0 ? savedSections.skills : baseSections.skills,
-        experience:
-          savedSections.experience.length > 0 ? savedSections.experience : baseSections.experience,
-        certifications:
-          savedSections.certifications.length > 0
-            ? savedSections.certifications
-            : baseSections.certifications,
-        achievements:
-          savedSections.achievements.length > 0
-            ? savedSections.achievements
-            : baseSections.achievements,
-        projects: savedSections.projects.length > 0 ? savedSections.projects : baseSections.projects,
-      },
+      sections: hasSavedSections ? savedSections : baseSections,
     };
   }
 
