@@ -3,7 +3,10 @@ import rateLimit from "express-rate-limit";
 
 import verifyToken from "../middleware/authMiddleware.js";
 import { getMatches } from "../controllers/matchController.js";
-import { generateRoadmap } from "../controllers/roadmapController.js";
+import {
+  generateRoadmap,
+  recommendCareerDomains,
+} from "../controllers/roadmapController.js";
 
 const router = express.Router();
 
@@ -25,5 +28,6 @@ router.use(aiLimiter);
 // AI endpoints
 router.post("/match", verifyToken, getMatches);
 router.post("/roadmap", verifyToken, generateRoadmap);
+router.post("/career-recommendations", verifyToken, recommendCareerDomains);
 
 export default router;

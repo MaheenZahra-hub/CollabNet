@@ -1,5 +1,7 @@
-import { generateJSON } from "../services/geminiService.js";
+import { generateJSON, getCareerDomainRecommendations } from "../services/geminiService.js";
 import { buildRoadmapPrompt } from "../prompts/roadmapPrompt.js";
+import { validateQuizAnswersInput } from "../utils/jsonValidator.js";
+import { AppError, badRequest, externalServiceError } from "../utils/appError.js";
 
 export const generateRoadmap = async (req, res) => {
   try {
@@ -117,6 +119,57 @@ export const generateRoadmap = async (req, res) => {
             : statusCode === 502
               ? "Gemini returned an invalid response. Please try again."
               : "Unable to generate your career roadmap at this time.",
+    });
+  }
+};
+
+export const recommendCareerDomains = async (req, res, next) => {
+  try {
+    const inputCheck = validateQuizAnswersInput(req.body?.answers);
+    if (!inputCheck.valid) {
+      if (typeof next === "function") {
+        return next(badRequest(inputCheck.message));
+      }
+      return res.status(400).json({
+        success: false,
+        error: inputCheck.message,
+      });
+    }
+
+    const recommendations = await getCareerDomainRecommendations(
+      inputCheck.cleanedAnswers,
+    );
+
+    return res.status(200).json({
+      success: true,
+      count: recommendations.length,
+      scale: { min: 0, max: 100 },
+      recommendations,
+    });
+  } catch (error) {
+    console.error("Error generating career domain recommendations:", error);
+
+    if (typeof next === "function") {
+      if (error instanceof AppError) {
+        return next(error);
+      }
+      return next(
+        externalServiceError(
+          "Unable to generate career domain recommendations at this time.",
+        ),
+      );
+    }
+
+    const statusCode = [400, 429, 502, 503].includes(error.statusCode || error.status)
+      ? error.statusCode || error.status
+      : 502;
+
+    return res.status(statusCode).json({
+      success: false,
+      error:
+        statusCode === 400
+          ? error.message
+          : "Unable to generate career domain recommendations at this time.",
     });
   }
 };

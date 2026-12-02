@@ -113,3 +113,79 @@ export async function submitCareerDiscoveryQuiz(payload, studentProfile = null) 
     );
   }
 }
+
+export async function getCareerDomainRecommendations(payload, studentProfile = null) {
+  const answers = payload?.answers || {};
+
+  const skillSource =
+    Array.isArray(answers.existingSkills) && answers.existingSkills.length > 0
+      ? answers.existingSkills
+      : Array.isArray(studentProfile?.skills) && studentProfile.skills.length > 0
+      ? studentProfile.skills
+      : answers.technicalInterests || [];
+
+  const skills = formatSkillsString(skillSource);
+
+  const rawYear =
+    studentProfile?.degreeYear ||
+    studentProfile?.yearOfStudy ||
+    studentProfile?.academicYear ||
+    studentProfile?.year ||
+    'Undergraduate';
+  const degreeYear = String(rawYear).trim().slice(0, 50) || 'Undergraduate';
+
+  const rawRole =
+    TRACK_TO_ROLE[answers.targetCareerTrack] ||
+    answers.targetCareerTrack ||
+    'Software Engineer';
+  const targetRole = String(rawRole).trim().slice(0, 200) || 'Software Engineer';
+
+  try {
+    const response = await api.post('/ai/career-recommendations', {
+      source: 'career-discovery-quiz',
+      skills,
+      degreeYear,
+      targetRole,
+      ...payload,
+    });
+    return response?.data ?? response;
+  } catch (error) {
+    const status = error?.response?.status;
+
+    if (status === 400) {
+      throw new Error(
+        extractErrorMessage(error, 'Some quiz answers were invalid. Please review and try again.'),
+        { cause: error }
+      );
+    }
+    if (status === 401 || status === 403) {
+      throw new Error(
+        extractErrorMessage(error, 'Your session expired. Please sign in again.'),
+        { cause: error }
+      );
+    }
+    if (status === 429) {
+      throw new Error(
+        extractErrorMessage(error, 'Too many requests right now. Please wait and try again.'),
+        { cause: error }
+      );
+    }
+    if (status >= 500) {
+      throw new Error(
+        extractErrorMessage(
+          error,
+          'Could not generate career recommendations right now. Your answers are saved.'
+        ),
+        { cause: error }
+      );
+    }
+
+    throw new Error(
+      extractErrorMessage(
+        error,
+        'Could not reach the server. Your answers are saved—please try again.'
+      ),
+      { cause: error }
+    );
+  }
+}
