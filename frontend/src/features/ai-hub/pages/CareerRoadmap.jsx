@@ -4,7 +4,11 @@ import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
 import { getStudentFirestoreDoc } from '../../../services/studentService';
-import { generateCareerRoadmapRequest } from '../../../services/aiService';
+import {
+  generateCareerRoadmapRequest,
+  fetchSavedRoadmaps,
+  updateSavedRoadmapProgress,
+} from '../../../services/aiService';
 import SubPageHeader from '../../student/components/SubPageHeader';
 import { SubPageGridSkeleton } from '../../student/components/SubPageEmptyState';
 import CareerDiscoveryQuiz from '../components/CareerDiscoveryQuiz';
@@ -213,6 +217,17 @@ function extractRoadmapPlan(responseData) {
   };
 }
 
+function buildStepsMapFromKeys(completedKeys = []) {
+  const next = {};
+  if (!Array.isArray(completedKeys)) return next;
+  for (const key of completedKeys) {
+    if (typeof key === 'string' && key.trim()) {
+      next[key] = true;
+    }
+  }
+  return next;
+}
+
 export default function CareerRoadmap() {
   const { user, currentUser } = useAuth();
   const activeUser = user || currentUser;
@@ -230,6 +245,8 @@ export default function CareerRoadmap() {
     }
   });
   const [quizResult, setQuizResult] = useState(null);
+  const [savedRoadmaps, setSavedRoadmaps] = useState([]);
+  const [activeRoadmapId, setActiveRoadmapId] = useState(null);
   const [activeRoadmapRequest, setActiveRoadmapRequest] = useState(null);
   const [generatedRoadmapData, setGeneratedRoadmapData] = useState(null);
   const [isGeneratingRoadmap, setIsGeneratingRoadmap] = useState(false);
@@ -249,22 +266,62 @@ export default function CareerRoadmap() {
 
   useEffect(() => {
     let mounted = true;
-    async function loadProfile() {
+
+    async function loadProfileAndSavedRoadmaps() {
       if (!activeUser?.uid) {
-        setLoading(false);
+        if (mounted) {
+          setSavedRoadmaps([]);
+          setActiveRoadmapId(null);
+          setLoading(false);
+        }
         return;
       }
+
       try {
         setLoading(true);
-        const docData = await getStudentFirestoreDoc(activeUser.uid);
-        if (mounted) setProfile(docData);
+        const [docData, savedRes] = await Promise.all([
+          getStudentFirestoreDoc(activeUser.uid),
+          fetchSavedRoadmaps().catch(() => null),
+        ]);
+
+        if (!mounted) return;
+        setProfile(docData);
+
+        const list = Array.isArray(savedRes?.roadmaps) ? savedRes.roadmaps : [];
+        setSavedRoadmaps(list);
+
+        if (list.length > 0) {
+          const latest = list[0];
+          setActiveRoadmapId(latest.id);
+          setGeneratedRoadmapData({
+            roadmap: latest.roadmap,
+            cached: true,
+            roadmapId: latest.id,
+            savedRoadmap: latest,
+          });
+          setActiveRoadmapRequest({
+            source: latest.inputs?.source || 'custom',
+            careerDomain:
+              latest.inputs?.careerDomain || latest.inputs?.targetRole || latest.title,
+            skillLevel: latest.inputs?.skillLevel || 'intermediate',
+          });
+          setCompletedSteps(buildStepsMapFromKeys(latest.progress?.completedKeys));
+
+          const matchedPreset = mapDomainToPresetTrackKey(
+            latest.inputs?.careerDomain || latest.inputs?.targetRole || latest.title
+          );
+          if (ROADMAP_TRACKS[matchedPreset]) {
+            setSelectedTrack(matchedPreset);
+          }
+        }
       } catch (err) {
-        console.error('Failed to load profile for Career Roadmap:', err);
+        console.error('Failed to load profile or roadmaps for Career Roadmap:', err);
       } finally {
         if (mounted) setLoading(false);
       }
     }
-    loadProfile();
+
+    loadProfileAndSavedRoadmaps();
     return () => {
       mounted = false;
     };
@@ -295,7 +352,27 @@ export default function CareerRoadmap() {
   const progressPercent = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
 
   const toggleTask = (key) => {
-    setCompletedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+    setCompletedSteps((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (activeRoadmapId) {
+        const activeKeys = Object.entries(next)
+          .filter(([, done]) => Boolean(done))
+          .map(([k]) => k);
+
+        updateSavedRoadmapProgress(activeRoadmapId, activeKeys)
+          .then((res) => {
+            if (res?.savedRoadmap) {
+              setSavedRoadmaps((items) =>
+                items.map((item) => (item.id === res.savedRoadmap.id ? res.savedRoadmap : item))
+              );
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to persist roadmap progress:', err);
+          });
+      }
+      return next;
+    });
   };
 
   const handleQuizSuccess = (result, payload) => {
@@ -325,7 +402,7 @@ export default function CareerRoadmap() {
     setShowQuiz(false);
   };
 
-  const handleGenerateRoadmap = async (requestPayload) => {
+  const handleGenerateRoadmap = async (requestPayload, options = {}) => {
     setActiveRoadmapRequest(requestPayload);
     setRoadmapError('');
     setIsGeneratingRoadmap(true);
@@ -336,14 +413,65 @@ export default function CareerRoadmap() {
     }
 
     try {
-      const responseData = await generateCareerRoadmapRequest(requestPayload, profile);
+      const responseData = await generateCareerRoadmapRequest(
+        requestPayload,
+        profile,
+        options
+      );
       setGeneratedRoadmapData(responseData || null);
+
+      if (responseData?.roadmapId) {
+        setActiveRoadmapId(responseData.roadmapId);
+      }
+
+      if (responseData?.savedRoadmap) {
+        setSavedRoadmaps((prev) => {
+          const filtered = prev.filter((item) => item.id !== responseData.savedRoadmap.id);
+          return [responseData.savedRoadmap, ...filtered];
+        });
+        setCompletedSteps(
+          buildStepsMapFromKeys(responseData.savedRoadmap.progress?.completedKeys)
+        );
+      }
     } catch (err) {
       setRoadmapError(
         err instanceof Error ? err.message : 'Unable to generate roadmap right now.'
       );
     } finally {
       setIsGeneratingRoadmap(false);
+    }
+  };
+
+  const handleRegenerateRoadmap = () => {
+    if (!activeRoadmapRequest || isGeneratingRoadmap) return;
+    handleGenerateRoadmap(activeRoadmapRequest, {
+      forceRegenerate: true,
+      replaceRoadmapId: activeRoadmapId,
+    });
+  };
+
+  const handleSelectSavedRoadmap = (item) => {
+    if (!item) return;
+    setActiveRoadmapId(item.id);
+    setRoadmapError('');
+    setGeneratedRoadmapData({
+      roadmap: item.roadmap,
+      cached: true,
+      roadmapId: item.id,
+      savedRoadmap: item,
+    });
+    const domainLabel =
+      item.inputs?.careerDomain || item.inputs?.targetRole || item.title || 'Software Engineer';
+    setActiveRoadmapRequest({
+      source: item.inputs?.source || 'custom',
+      careerDomain: domainLabel,
+      skillLevel: item.inputs?.skillLevel || 'intermediate',
+    });
+    setCompletedSteps(buildStepsMapFromKeys(item.progress?.completedKeys));
+
+    const matchedPreset = mapDomainToPresetTrackKey(domainLabel);
+    if (ROADMAP_TRACKS[matchedPreset]) {
+      setSelectedTrack(matchedPreset);
     }
   };
 
@@ -450,6 +578,64 @@ export default function CareerRoadmap() {
               onGenerateRoadmap={handleGenerateRoadmap}
             />
 
+            {savedRoadmaps.length > 0 && (
+              <section
+                aria-label="Saved roadmaps"
+                className="sd-card"
+                style={{
+                  padding: '14px 20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--gray)' }}>
+                    SAVED ROADMAPS:
+                  </span>
+                  {savedRoadmaps.map((item) => {
+                    const isCurrent = item.id === activeRoadmapId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectSavedRoadmap(item)}
+                        className="sd-focusable"
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: '8px',
+                          border: isCurrent
+                            ? '1px solid var(--blue)'
+                            : '1px solid var(--border)',
+                          backgroundColor: isCurrent ? 'var(--blue-light)' : 'var(--white)',
+                          color: isCurrent ? 'var(--blue-dark)' : 'var(--dark-gray)',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {item.title || item.inputs?.targetRole || 'Saved Roadmap'}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeRoadmapRequest && (
+                  <button
+                    type="button"
+                    onClick={handleRegenerateRoadmap}
+                    disabled={isGeneratingRoadmap}
+                    className="btn btn-outline"
+                    style={{ fontSize: '12px' }}
+                  >
+                    {isGeneratingRoadmap ? 'Regenerating...' : 'Regenerate Roadmap'}
+                  </button>
+                )}
+              </section>
+            )}
+
             {roadmapError && (
               <div
                 role="alert"
@@ -509,7 +695,9 @@ export default function CareerRoadmap() {
                   </div>
 
                   {generatedRoadmapData && (
-                    <span className="sd-badge sd-badge-blue">Roadmap Generated</span>
+                    <span className="sd-badge sd-badge-blue">
+                      {generatedRoadmapData.cached ? 'Loaded from Cache' : 'Roadmap Generated'}
+                    </span>
                   )}
                 </div>
 
@@ -567,7 +755,9 @@ export default function CareerRoadmap() {
                         color: 'var(--black)',
                       }}
                     >
-                      {roadmapPlan.targetRole || activeRoadmapRequest?.careerDomain || 'Career Roadmap'}
+                      {roadmapPlan.targetRole ||
+                        activeRoadmapRequest?.careerDomain ||
+                        'Career Roadmap'}
                     </h2>
                   </div>
 

@@ -51,6 +51,33 @@ function resolveDegreeYear(studentProfile = null) {
   return String(rawYear).trim().slice(0, 50) || 'Undergraduate';
 }
 
+export async function fetchSavedRoadmaps() {
+  try {
+    const response = await api.get('/ai/roadmaps');
+    return response?.data ?? response;
+  } catch (error) {
+    throw new Error(
+      extractErrorMessage(error, 'Could not load your saved roadmaps.'),
+      { cause: error }
+    );
+  }
+}
+
+export async function updateSavedRoadmapProgress(roadmapId, completedKeys = []) {
+  if (!roadmapId) return null;
+  try {
+    const response = await api.patch(`/ai/roadmap/${roadmapId}/progress`, {
+      completedKeys,
+    });
+    return response?.data ?? response;
+  } catch (error) {
+    throw new Error(
+      extractErrorMessage(error, 'Could not save roadmap progress.'),
+      { cause: error }
+    );
+  }
+}
+
 export async function submitCareerDiscoveryQuiz(payload, studentProfile = null) {
   const answers = payload?.answers || {};
 
@@ -186,8 +213,12 @@ export async function getCareerDomainRecommendations(payload, studentProfile = n
   }
 }
 
-// Standardized roadmap generation request for Recommended and Custom paths (Issue 5.3)
-export async function generateCareerRoadmapRequest(roadmapRequest, studentProfile = null) {
+// Standardized roadmap generation request for Recommended and Custom paths (Issue 5.3 + 6.2)
+export async function generateCareerRoadmapRequest(
+  roadmapRequest,
+  studentProfile = null,
+  options = {}
+) {
   const careerDomain = String(roadmapRequest?.careerDomain || '').trim();
   const skillLevel = String(roadmapRequest?.skillLevel || '').trim().toLowerCase();
   const source = roadmapRequest?.source === 'custom' ? 'custom' : 'recommended';
@@ -210,6 +241,8 @@ export async function generateCareerRoadmapRequest(roadmapRequest, studentProfil
       skills,
       degreeYear,
       recommendation: roadmapRequest?.recommendation ?? null,
+      forceRegenerate: Boolean(options?.forceRegenerate),
+      replaceRoadmapId: options?.replaceRoadmapId || null,
     });
     return response?.data ?? response;
   } catch (error) {
