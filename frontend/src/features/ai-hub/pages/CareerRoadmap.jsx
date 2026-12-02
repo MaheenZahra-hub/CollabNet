@@ -371,32 +371,51 @@ export default function CareerRoadmap() {
       };
 
   const toggleTask = (key) => {
-    setCompletedSteps((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      if (activeRoadmapId) {
-        const activeKeys = Object.entries(next)
-          .filter(([, done]) => Boolean(done))
-          .map(([k]) => k);
+    if (!CareerRoadmap._saveTimer) {
+      CareerRoadmap._saveTimer = { current: null };
+    }
 
-        setIsSavingProgress(true);
-        updateSavedRoadmapProgress(activeRoadmapId, activeKeys)
-          .then((res) => {
-            if (res?.savedRoadmap) {
-              setSavedRoadmaps((items) =>
-                items.map((item) => (item.id === res.savedRoadmap.id ? res.savedRoadmap : item))
-              );
-            }
-          })
-          .catch((err) => {
-            console.error('Failed to persist roadmap progress:', err);
-            setRoadmapError('Could not save your roadmap progress update.');
-          })
-          .finally(() => {
-            setIsSavingProgress(false);
-          });
-      }
-      return next;
-    });
+    const previousSteps = completedSteps;
+    const nextSteps = { ...completedSteps, [key]: !completedSteps[key] };
+
+    setCompletedSteps(nextSteps);
+    setRoadmapError('');
+
+    if (!activeRoadmapId) {
+      return;
+    }
+
+    const activeKeys = Object.entries(nextSteps)
+      .filter(([, done]) => Boolean(done))
+      .map(([k]) => k);
+
+    if (CareerRoadmap._saveTimer.current) {
+      clearTimeout(CareerRoadmap._saveTimer.current);
+    }
+
+    CareerRoadmap._saveTimer.current = setTimeout(() => {
+      setIsSavingProgress(true);
+      updateSavedRoadmapProgress(activeRoadmapId, activeKeys)
+        .then((res) => {
+          if (res?.savedRoadmap) {
+            setSavedRoadmaps((items) =>
+              items.map((item) => (item.id === res.savedRoadmap.id ? res.savedRoadmap : item))
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to persist roadmap progress:', err);
+          setCompletedSteps(previousSteps);
+          setRoadmapError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Could not save your roadmap progress update.'
+          );
+        })
+        .finally(() => {
+          setIsSavingProgress(false);
+        });
+    }, 400);
   };
 
   const handleQuizSuccess = (result, payload) => {
