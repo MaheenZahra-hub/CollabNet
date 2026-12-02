@@ -14,6 +14,10 @@ import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 import OpportunityCard from '../components/OpportunityCard';
+import {
+  USE_TEMP_MOCK_OPPORTUNITIES,
+  TEMP_MOCK_OPPORTUNITIES,
+} from '../data/tempMockOpportunities';
 
 const PAGE_SIZE = 9;
 
@@ -36,6 +40,13 @@ function isRecordExpired(opp) {
   if (!rawDeadline) return false;
   const dateObj = typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
   return !Number.isNaN(dateObj.getTime()) && dateObj.getTime() < Date.now();
+}
+
+function getDeadlineTimestamp(opp) {
+  const rawDeadline = opp?.applicationDeadline || opp?.deadline;
+  if (!rawDeadline) return Number.POSITIVE_INFINITY;
+  const dateObj = typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
+  return Number.isNaN(dateObj.getTime()) ? Number.POSITIVE_INFINITY : dateObj.getTime();
 }
 
 function isRecordVerifiedAndPublished(opp) {
@@ -74,6 +85,8 @@ export default function OpportunityFeed() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewTab, setViewTab] = useState('all'); // 'all' | 'saved'
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [deadlineBefore, setDeadlineBefore] = useState('');
   const [onlyMatched, setOnlyMatched] = useState(false);
   const [includeExpired, setIncludeExpired] = useState(false);
   const [sortBy, setSortBy] = useState('recommended');
@@ -113,7 +126,15 @@ export default function OpportunityFeed() {
         }
       }
 
-      setOpportunities(deduped);
+      const finalItems =
+        deduped.length === 0 && USE_TEMP_MOCK_OPPORTUNITIES
+          ? TEMP_MOCK_OPPORTUNITIES.map((item) => ({
+              ...item,
+              isExpired: isRecordExpired(item),
+            }))
+          : deduped;
+
+      setOpportunities(finalItems);
       setSavedIds(saved.status === 'fulfilled' && Array.isArray(saved.value) ? saved.value : []);
 
       const profileData = profile.status === 'fulfilled' ? profile.value : null;
@@ -144,7 +165,7 @@ export default function OpportunityFeed() {
   // Reset pagination when active filters change
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, viewTab, categoryFilter, onlyMatched, includeExpired, sortBy]);
+  }, [searchQuery, viewTab, categoryFilter, remoteOnly, deadlineBefore, onlyMatched, includeExpired, sortBy]);
 
   const handleToggleSave = async (opp) => {
     if (!activeUser?.uid) return;
@@ -173,7 +194,11 @@ export default function OpportunityFeed() {
     try {
       let targetUrl = null;
       if (typeof getOpportunityApplicationUrl === 'function' && opp?.id) {
-        targetUrl = await getOpportunityApplicationUrl(opp.id);
+        try {
+          targetUrl = await getOpportunityApplicationUrl(opp.id);
+        } catch {
+          targetUrl = null;
+        }
       }
       if (!targetUrl) {
         targetUrl = getSafeExternalUrl(opp);
@@ -214,6 +239,10 @@ export default function OpportunityFeed() {
 
   const filteredOpportunities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const cutoffMs = deadlineBefore
+      ? new Date(`${deadlineBefore}T23:59:59.999`).getTime()
+      : null;
+
     return enrichedOpportunities
       .filter((opp) => {
         if (viewTab === 'saved' && !savedIds.includes(opp.id)) return false;
@@ -222,6 +251,13 @@ export default function OpportunityFeed() {
           (opp.category || opp.opportunityType || '').toLowerCase() !== categoryFilter
         ) {
           return false;
+        }
+        if (remoteOnly && !opp.isRemote) return false;
+        if (cutoffMs !== null && !Number.isNaN(cutoffMs)) {
+          const oppDeadlineMs = getDeadlineTimestamp(opp);
+          if (!Number.isFinite(oppDeadlineMs) || oppDeadlineMs > cutoffMs) {
+            return false;
+          }
         }
         if (onlyMatched && opp.matchedSkills.length === 0) return false;
         if (!q) return true;
@@ -236,16 +272,28 @@ export default function OpportunityFeed() {
           (opp.organization || opp.organizationName || opp.orgName || '').toLowerCase().includes(q) ||
           (opp.description || '').toLowerCase().includes(q) ||
           (opp.eligibility || '').toLowerCase().includes(q) ||
+          (opp.location || '').toLowerCase().includes(q) ||
           (opp.source?.sourceName || '').toLowerCase().includes(q) ||
           skillPool.some((skill) => String(skill).toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
         if (sortBy === 'recommended') return b.matchedSkills.length - a.matchedSkills.length;
+        if (sortBy === 'deadline') return getDeadlineTimestamp(a) - getDeadlineTimestamp(b);
         if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
         return 0;
       });
-  }, [enrichedOpportunities, viewTab, categoryFilter, savedIds, onlyMatched, searchQuery, sortBy]);
+  }, [
+    enrichedOpportunities,
+    viewTab,
+    categoryFilter,
+    remoteOnly,
+    deadlineBefore,
+    savedIds,
+    onlyMatched,
+    searchQuery,
+    sortBy,
+  ]);
 
   const paginatedOpportunities = useMemo(() => {
     return filteredOpportunities.slice(0, visibleCount);
@@ -260,8 +308,11 @@ export default function OpportunityFeed() {
     setSearchQuery('');
     setViewTab('all');
     setCategoryFilter('all');
+    setRemoteOnly(false);
+    setDeadlineBefore('');
     setOnlyMatched(false);
     setIncludeExpired(false);
+    setSortBy('recommended');
     setVisibleCount(PAGE_SIZE);
   };
 
@@ -299,6 +350,54 @@ export default function OpportunityFeed() {
                   </option>
                 ))}
               </select>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border)',
+                  backgroundColor: 'var(--white)',
+                  color: 'var(--dark-gray)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
+              >
+                <span>Deadline by:</span>
+                <input
+                  type="date"
+                  aria-label="Filter by deadline on or before date"
+                  value={deadlineBefore}
+                  onChange={(e) => setDeadlineBefore(e.target.value)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--dark-gray)',
+                    fontSize: '12px',
+                    fontFamily: 'inherit',
+                  }}
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setRemoteOnly((prev) => !prev)}
+                className="sd-focusable"
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: `1px solid ${remoteOnly ? 'var(--blue)' : 'var(--border)'}`,
+                  backgroundColor: remoteOnly ? 'var(--blue-light)' : 'var(--white)',
+                  color: remoteOnly ? 'var(--blue-dark)' : 'var(--dark-gray)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {remoteOnly ? '✓ Remote Only' : 'Remote Only'}
+              </button>
 
               <button
                 type="button"
@@ -359,12 +458,13 @@ export default function OpportunityFeed() {
         <SubPageFilterBar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          searchPlaceholder="Search internships, fellowships, organizations, sources, or skills..."
+          searchPlaceholder="Search internships, fellowships, organizations, eligibility, location, or skills..."
           tabs={filterTabs}
           activeTab={viewTab}
           onTabChange={setViewTab}
           sortOptions={[
             { value: 'recommended', label: 'Best Skill Match' },
+            { value: 'deadline', label: 'Soonest Deadline' },
             { value: 'title', label: 'Title (A–Z)' },
           ]}
           sortValue={sortBy}

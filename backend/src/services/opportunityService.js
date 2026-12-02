@@ -401,8 +401,15 @@ export async function updateOpportunity(opportunityId, updates = {}, actor = {})
   return formatOpportunityDoc(updatedSnap);
 }
 
-// Public/student feed: strictly returns verified, published, non-expired opportunities
-export async function listVerifiedOpportunities({ category, includeExpired = false } = {}) {
+// Public/student feed: strictly returns verified, published records matching query filters
+export async function listVerifiedOpportunities({
+  category,
+  includeExpired = false,
+  q = "",
+  remote = "",
+  deadlineBefore = "",
+  sort = "",
+} = {}) {
   const snapshot = await db
     .collection(COLLECTION_NAME)
     .where("verificationStatus", "==", "verified")
@@ -411,6 +418,12 @@ export async function listVerifiedOpportunities({ category, includeExpired = fal
 
   const results = [];
   const normalizedCategory = category ? String(category).trim().toLowerCase() : "";
+  const queryText = q ? String(q).trim().toLowerCase() : "";
+  const remoteFilter = remote ? String(remote).trim().toLowerCase() : "";
+  const deadlineCutoffMs =
+    deadlineBefore && !Number.isNaN(Date.parse(deadlineBefore))
+      ? Date.parse(deadlineBefore)
+      : null;
 
   snapshot.forEach((docSnap) => {
     const formatted = formatOpportunityDoc(docSnap);
@@ -432,8 +445,58 @@ export async function listVerifiedOpportunities({ category, includeExpired = fal
       return;
     }
 
+    if (remoteFilter === "true" && !formatted.isRemote) {
+      return;
+    }
+    if (remoteFilter === "false" && formatted.isRemote) {
+      return;
+    }
+
+    if (deadlineCutoffMs !== null) {
+      if (!formatted.deadline) return;
+      const oppDeadlineMs = Date.parse(formatted.deadline);
+      if (Number.isNaN(oppDeadlineMs) || oppDeadlineMs > deadlineCutoffMs) {
+        return;
+      }
+    }
+
+    if (queryText) {
+      const haystack = [
+        formatted.title,
+        formatted.organization,
+        formatted.description,
+        formatted.eligibility,
+        formatted.location,
+        formatted.source?.sourceName,
+        ...(Array.isArray(formatted.skills) ? formatted.skills : []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      if (!haystack.includes(queryText)) {
+        return;
+      }
+    }
+
     results.push(formatted);
   });
+
+  if (sort === "title") {
+    results.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+  } else if (sort === "deadline") {
+    results.sort((a, b) => {
+      const aTime = a.deadline ? Date.parse(a.deadline) : Number.POSITIVE_INFINITY;
+      const bTime = b.deadline ? Date.parse(b.deadline) : Number.POSITIVE_INFINITY;
+      return aTime - bTime;
+    });
+  } else if (sort === "newest") {
+    results.sort((a, b) => {
+      const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+      return bTime - aTime;
+    });
+  }
 
   return results;
 }

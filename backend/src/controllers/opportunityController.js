@@ -12,10 +12,14 @@ import {
 
 export async function getOpportunitiesHandler(req, res, next) {
   try {
-    const { category, includeExpired } = req.query;
+    const { category, includeExpired, q, remote, deadlineBefore, sort } = req.query;
     const opportunities = await listVerifiedOpportunities({
       category,
       includeExpired: includeExpired === "true",
+      q,
+      remote,
+      deadlineBefore,
+      sort,
     });
 
     res.status(200).json({

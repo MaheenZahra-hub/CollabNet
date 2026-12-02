@@ -5,10 +5,22 @@
 
 import api from "./api.js";
 
-export async function fetchVerifiedOpportunities({ category = "all", includeExpired = false } = {}) {
+export async function fetchVerifiedOpportunities({
+  category = "all",
+  includeExpired = false,
+  q = "",
+  remote = "",
+  deadlineBefore = "",
+  sort = "",
+} = {}) {
   const params = {};
   if (category && category !== "all") params.category = category;
   if (includeExpired) params.includeExpired = "true";
+  if (q && String(q).trim()) params.q = String(q).trim();
+  if (remote === true || remote === "true") params.remote = "true";
+  if (remote === false || remote === "false") params.remote = "false";
+  if (deadlineBefore) params.deadlineBefore = deadlineBefore;
+  if (sort) params.sort = sort;
 
   const response = await api.get("/opportunities", { params });
   return Array.isArray(response.data?.data) ? response.data.data : [];
