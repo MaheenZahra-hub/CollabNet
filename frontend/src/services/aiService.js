@@ -41,6 +41,22 @@ function formatSkillsString(rawSkills = []) {
   return joined.slice(0, 1000).trim();
 }
 
+function cleanStringList(items = [], maxItems = 20) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of items) {
+    const val = String(entry ?? '').trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(val);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
 function resolveDegreeYear(studentProfile = null) {
   const rawYear =
     studentProfile?.degreeYear ||
@@ -269,6 +285,68 @@ export async function generateCareerRoadmapRequest(
 
     throw new Error(
       extractErrorMessage(error, 'Could not generate roadmap right now. Please try again.'),
+      { cause: error }
+    );
+  }
+}
+
+/**
+ * Generates a grounded professional bio draft (does not write to Firestore).
+ */
+export async function generatePortfolioBioDraft(bioInput = {}) {
+  const payload = {
+    fullName: String(bioInput.fullName || '').trim().slice(0, 120),
+    degree: String(bioInput.degree || '').trim().slice(0, 140),
+    university: String(bioInput.university || '').trim().slice(0, 160),
+    semester: String(bioInput.semester || '').trim().slice(0, 60),
+    graduationYear:
+      bioInput.graduationYear !== undefined && bioInput.graduationYear !== null
+        ? String(bioInput.graduationYear).trim().slice(0, 20)
+        : '',
+    skills: cleanStringList(bioInput.skills, 20),
+    interests: cleanStringList(bioInput.interests, 15),
+    highlights: cleanStringList(bioInput.highlights, 12),
+  };
+
+  try {
+    const response = await api.post('/ai/portfolio/bio', payload);
+    return response?.data ?? response;
+  } catch (error) {
+    throw new Error(
+      extractErrorMessage(error, 'Could not generate bio draft right now. Please try again.'),
+      { cause: error }
+    );
+  }
+}
+
+/**
+ * Generates a grounded project description draft (does not write to Firestore).
+ */
+export async function generatePortfolioProjectDescriptionDraft(projectInput = {}) {
+  const title = String(projectInput.title || '').trim().slice(0, 160);
+  if (!title) {
+    throw new Error('Project title is required before generating a description.');
+  }
+
+  const payload = {
+    title,
+    role: String(projectInput.role || '').trim().slice(0, 120),
+    techStack: cleanStringList(projectInput.techStack, 20),
+    facts: cleanStringList(projectInput.facts, 15),
+    existingDescription: String(projectInput.existingDescription || '')
+      .trim()
+      .slice(0, 1200),
+  };
+
+  try {
+    const response = await api.post('/ai/portfolio/project-description', payload);
+    return response?.data ?? response;
+  } catch (error) {
+    throw new Error(
+      extractErrorMessage(
+        error,
+        'Could not generate project description draft right now. Please try again.'
+      ),
       { cause: error }
     );
   }

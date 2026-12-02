@@ -27,6 +27,8 @@ export const DEFAULT_STUDENT_PRIVACY = {
   showCareerDetails: true,
   showSocialLinks: true,
   showContactInfo: false,
+  portfolioPublic: false,
+  portfolioShareEnabled: false,
 };
 
 /**
@@ -75,6 +77,25 @@ export const getStudentPrivacySettings = async (uid) => {
 export const updateStudentPrivacySettings = async (uid, preferences) => {
   const response = await api.patch(`/students/${uid}/privacy`, preferences);
   return response.data;
+};
+
+/**
+ * Updates portfolio public/sharing visibility settings via backend API.
+ * @param {string} uid
+ * @param {{ portfolioPublic: boolean, portfolioShareEnabled: boolean }} settings
+ */
+export const updatePortfolioVisibility = async (uid, settings) => {
+  const response = await api.patch(`/students/${uid}/portfolio-visibility`, settings);
+  return response.data;
+};
+
+/**
+ * Fetches a public/shared portfolio by student UID.
+ * @param {string} uid
+ */
+export const getSharedPortfolioByUid = async (uid) => {
+  const response = await api.get(`/students/${uid}/portfolio-public`);
+  return response.data?.data || null;
 };
 
 /**

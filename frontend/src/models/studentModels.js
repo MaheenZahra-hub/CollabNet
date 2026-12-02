@@ -1,7 +1,7 @@
 /**
  * @file studentModels.js
  * @description Foundational Firestore data models, normalizers, and composite key builders
- * for the CollabNet student ecosystem (Issue 1.2).
+ * for the CollabNet student ecosystem (Issue 1.2 & Issue 7.1).
  */
 
 import { serverTimestamp } from 'firebase/firestore';
@@ -14,22 +14,22 @@ export const SCHEMA_VERSION = 1;
  */
 export const COLLECTIONS = {
   STUDENTS: 'students',
-  PORTFOLIO_ITEMS_SUB: 'portfolioItems',         // students/{uid}/portfolioItems/{itemId}
-  SAVED_OPPORTUNITIES_SUB: 'savedOpportunities', // students/{uid}/savedOpportunities/{oppId}
-  PORTFOLIOS: 'portfolios',                       // portfolios/{uid}
-  PORTFOLIO_PROJECTS: 'portfolio_projects',       // portfolio_projects/{projectId}
-  CAREER_ROADMAPS: 'career_roadmaps',             // career_roadmaps/{roadmapId}
-  ROADMAP_PROGRESS: 'roadmap_progress',           // roadmap_progress/{uid}_{roadmapId}
-  EVENTS: 'events',                               // events/{eventId}
-  OPPORTUNITIES: 'opportunities',                 // opportunities/{opportunityId}
-  SAVED_OPPORTUNITIES: 'saved_opportunities',     // saved_opportunities/{uid}_{opportunityId}
-  STUDENT_PROJECTS: 'studentProjects',            // studentProjects/{projectId}
-  PROJECT_TASKS: 'project_tasks',                 // project_tasks/{taskId}
-  STUDENT_TEAMS: 'studentTeams',                  // studentTeams/{teamId}
-  TEAM_MEMBERSHIPS: 'team_memberships',           // team_memberships/{teamId}_{uid}
-  TEAM_INVITES: 'teamInvites',                    // teamInvites/{inviteId}
-  NOTIFICATIONS: 'notifications',                 // notifications/{notificationId}
-  USER_SETTINGS: 'user_settings',                 // user_settings/{uid}
+  PORTFOLIO_ITEMS_SUB: 'portfolioItems',
+  SAVED_OPPORTUNITIES_SUB: 'savedOpportunities',
+  PORTFOLIOS: 'portfolios',
+  PORTFOLIO_PROJECTS: 'portfolio_projects',
+  CAREER_ROADMAPS: 'career_roadmaps',
+  ROADMAP_PROGRESS: 'roadmap_progress',
+  EVENTS: 'events',
+  OPPORTUNITIES: 'opportunities',
+  SAVED_OPPORTUNITIES: 'saved_opportunities',
+  STUDENT_PROJECTS: 'studentProjects',
+  PROJECT_TASKS: 'project_tasks',
+  STUDENT_TEAMS: 'studentTeams',
+  TEAM_MEMBERSHIPS: 'team_memberships',
+  TEAM_INVITES: 'teamInvites',
+  NOTIFICATIONS: 'notifications',
+  USER_SETTINGS: 'user_settings',
 };
 
 /**
@@ -40,6 +40,24 @@ export const DOC_IDS = {
   savedOpportunity: (studentUid, opportunityId) => `${studentUid}_${opportunityId}`,
   teamMembership: (teamId, studentUid) => `${teamId}_${studentUid}`,
 };
+
+export const PORTFOLIO_SECTION_KEYS = Object.freeze([
+  'education',
+  'skills',
+  'experience',
+  'certifications',
+  'achievements',
+  'projects',
+]);
+
+export const DEFAULT_PORTFOLIO_SECTIONS = Object.freeze({
+  education: true,
+  skills: true,
+  experience: true,
+  certifications: true,
+  achievements: true,
+  projects: true,
+});
 
 /**
  * Removes `undefined` keys so Firestore setDoc/updateDoc never throws invalid-argument errors,
@@ -67,6 +85,317 @@ const sanitizeStringArray = (list, maxLen = 60, maxItems = 50) =>
         .filter((item) => item.length > 0 && item.length <= maxLen)
     )
   ).slice(0, maxItems);
+
+const makeSectionItemId = (prefix, index = 0) =>
+  `${prefix}_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 7)}`;
+
+const normalizeEducationEntry = (entry = {}, index = 0) => ({
+  id: String(entry.id || makeSectionItemId('edu', index)),
+  institution: normalizeText(entry.institution || entry.university || ''),
+  degree: normalizeText(entry.degree || ''),
+  field: normalizeText(entry.field || entry.semester || ''),
+  startYear: normalizeText(entry.startYear || ''),
+  endYear: normalizeText(entry.endYear || (entry.graduationYear ? String(entry.graduationYear) : '')),
+  source: entry.source === 'profile' ? 'profile' : 'custom',
+});
+
+const normalizeSkillEntry = (entry = {}, index = 0) => {
+  if (typeof entry === 'string') {
+    const cleanName = normalizeText(entry);
+    return cleanName
+      ? { id: makeSectionItemId('skill', index), name: cleanName, level: '', source: 'profile' }
+      : null;
+  }
+  const cleanName = normalizeText(entry?.name || '');
+  if (!cleanName) return null;
+  return {
+    id: String(entry.id || makeSectionItemId('skill', index)),
+    name: cleanName,
+    level: normalizeText(entry.level || ''),
+    source: entry.source === 'profile' ? 'profile' : 'custom',
+  };
+};
+
+const normalizeExperienceEntry = (entry = {}, index = 0) => {
+  if (typeof entry === 'string') {
+    const cleanDesc = entry.trim();
+    return cleanDesc
+      ? {
+          id: makeSectionItemId('exp', index),
+          role: 'Experience Entry',
+          organization: '',
+          duration: '',
+          description: cleanDesc,
+          source: 'profile',
+        }
+      : null;
+  }
+  return {
+    id: String(entry.id || makeSectionItemId('exp', index)),
+    role: normalizeText(entry.role || ''),
+    organization: normalizeText(entry.organization || ''),
+    duration: normalizeText(entry.duration || ''),
+    description: (entry.description || '').trim(),
+    source: entry.source === 'profile' ? 'profile' : 'custom',
+  };
+};
+
+const normalizeCertificationEntry = (entry = {}, index = 0) => {
+  if (typeof entry === 'string') {
+    const cleanTitle = normalizeText(entry);
+    return cleanTitle
+      ? {
+          id: makeSectionItemId('cert', index),
+          title: cleanTitle,
+          issuer: '',
+          date: '',
+          credentialUrl: '',
+          source: 'profile',
+        }
+      : null;
+  }
+  return {
+    id: String(entry.id || makeSectionItemId('cert', index)),
+    title: normalizeText(entry.title || ''),
+    issuer: normalizeText(entry.issuer || ''),
+    date: normalizeText(entry.date || ''),
+    credentialUrl: normalizeUrl(entry.credentialUrl || ''),
+    source: entry.source === 'profile' ? 'profile' : 'custom',
+  };
+};
+
+const normalizeAchievementEntry = (entry = {}, index = 0) => {
+  if (typeof entry === 'string') {
+    const cleanTitle = normalizeText(entry);
+    return cleanTitle
+      ? {
+          id: makeSectionItemId('ach', index),
+          title: cleanTitle,
+          issuerOrEvent: '',
+          date: '',
+          description: '',
+          source: 'custom',
+        }
+      : null;
+  }
+  return {
+    id: String(entry.id || makeSectionItemId('ach', index)),
+    title: normalizeText(entry.title || ''),
+    issuerOrEvent: normalizeText(entry.issuerOrEvent || ''),
+    date: normalizeText(entry.date || ''),
+    description: (entry.description || '').trim(),
+    source: entry.source === 'profile' ? 'profile' : 'custom',
+  };
+};
+
+const normalizeProjectEntry = (entry = {}, index = 0) => ({
+  id: String(entry.id || makeSectionItemId('proj', index)),
+  title: normalizeText(entry.title || entry.name || ''),
+  role: normalizeText(entry.role || ''),
+  description: (entry.description || entry.summary || '').trim(),
+  techStack: sanitizeStringArray(entry.techStack || entry.skillsNeeded || entry.skills, 40, 25),
+  link: normalizeUrl(entry.link || entry.repoUrl || entry.liveUrl || ''),
+  source: entry.source === 'profile' ? 'profile' : 'custom',
+});
+
+export const normalizePortfolioSections = (rawSections = {}) => {
+  const source = rawSections && typeof rawSections === 'object' ? rawSections : {};
+
+  return {
+    education: Array.isArray(source.education)
+      ? source.education.map((item, idx) => normalizeEducationEntry(item, idx))
+      : [],
+    skills: Array.isArray(source.skills)
+      ? source.skills.map((item, idx) => normalizeSkillEntry(item, idx)).filter(Boolean)
+      : [],
+    experience: Array.isArray(source.experience)
+      ? source.experience.map((item, idx) => normalizeExperienceEntry(item, idx)).filter(Boolean)
+      : [],
+    certifications: Array.isArray(source.certifications)
+      ? source.certifications
+          .map((item, idx) => normalizeCertificationEntry(item, idx))
+          .filter(Boolean)
+      : [],
+    achievements: Array.isArray(source.achievements)
+      ? source.achievements.map((item, idx) => normalizeAchievementEntry(item, idx)).filter(Boolean)
+      : [],
+    projects: Array.isArray(source.projects)
+      ? source.projects.map((item, idx) => normalizeProjectEntry(item, idx))
+      : [],
+  };
+};
+
+export const normalizeIncludedSections = (rawIncluded = {}) => {
+  const source = rawIncluded && typeof rawIncluded === 'object' ? rawIncluded : {};
+  return {
+    education: source.education !== undefined ? Boolean(source.education) : true,
+    skills: source.skills !== undefined ? Boolean(source.skills) : true,
+    experience: source.experience !== undefined ? Boolean(source.experience) : true,
+    certifications: source.certifications !== undefined ? Boolean(source.certifications) : true,
+    achievements: source.achievements !== undefined ? Boolean(source.achievements) : true,
+    projects: source.projects !== undefined ? Boolean(source.projects) : true,
+  };
+};
+
+/**
+ * Builds an isolated portfolio draft from an existing student profile document (safe on partial/incomplete profiles).
+ * Never mutates `profile`.
+ */
+export const buildPortfolioFromProfile = (uid, profile = {}, existingPortfolio = null) => {
+  const validUid = assertUid(uid);
+  const safeProfile = profile && typeof profile === 'object' ? profile : {};
+  const studentName = normalizeText(safeProfile.fullName || safeProfile.name || '');
+
+  const profileEducation = [];
+  if (Array.isArray(safeProfile.education) && safeProfile.education.length > 0) {
+    safeProfile.education.forEach((edu, idx) => {
+      profileEducation.push(normalizeEducationEntry({ ...edu, source: 'profile' }, idx));
+    });
+  } else if (
+    safeProfile.university ||
+    safeProfile.degree ||
+    safeProfile.semester ||
+    safeProfile.graduationYear
+  ) {
+    profileEducation.push(
+      normalizeEducationEntry(
+        {
+          institution: safeProfile.university || '',
+          degree: safeProfile.degree || '',
+          field: safeProfile.semester || '',
+          endYear: safeProfile.graduationYear ? String(safeProfile.graduationYear) : '',
+          source: 'profile',
+        },
+        0
+      )
+    );
+  }
+
+  const rawSkills = [
+    ...(Array.isArray(safeProfile.skills) ? safeProfile.skills : []),
+    ...(Array.isArray(safeProfile.tools) ? safeProfile.tools : []),
+  ];
+  const seenSkillNames = new Set();
+  const profileSkills = [];
+  rawSkills.forEach((skill, idx) => {
+    const normalized = normalizeSkillEntry(skill, idx);
+    if (!normalized) return;
+    const key = normalized.name.toLowerCase();
+    if (seenSkillNames.has(key)) return;
+    seenSkillNames.add(key);
+    profileSkills.push({ ...normalized, source: 'profile' });
+  });
+
+  const profileExperience = [];
+  if (Array.isArray(safeProfile.experienceList) && safeProfile.experienceList.length > 0) {
+    safeProfile.experienceList.forEach((exp, idx) => {
+      profileExperience.push(normalizeExperienceEntry({ ...exp, source: 'profile' }, idx));
+    });
+  } else if (typeof safeProfile.experience === 'string' && safeProfile.experience.trim()) {
+    profileExperience.push(
+      normalizeExperienceEntry(
+        {
+          role: 'Experience & Leadership',
+          organization: safeProfile.university || '',
+          duration: '',
+          description: safeProfile.experience.trim(),
+          source: 'profile',
+        },
+        0
+      )
+    );
+  }
+
+  const profileCertifications = [];
+  if (Array.isArray(safeProfile.certificationsList) && safeProfile.certificationsList.length > 0) {
+    safeProfile.certificationsList.forEach((cert, idx) => {
+      profileCertifications.push(normalizeCertificationEntry({ ...cert, source: 'profile' }, idx));
+    });
+  } else if (typeof safeProfile.certifications === 'string' && safeProfile.certifications.trim()) {
+    safeProfile.certifications
+      .split(/\n|,|;/)
+      .map((s) => normalizeText(s))
+      .filter(Boolean)
+      .forEach((title, idx) => {
+        profileCertifications.push(normalizeCertificationEntry({ title, source: 'profile' }, idx));
+      });
+  }
+
+  const profileAchievements = Array.isArray(safeProfile.achievements)
+    ? safeProfile.achievements
+        .map((ach, idx) => normalizeAchievementEntry(ach, idx))
+        .filter(Boolean)
+    : [];
+
+  const profileProjects = [];
+  if (Array.isArray(safeProfile.projects) && safeProfile.projects.length > 0) {
+    safeProfile.projects.forEach((proj, idx) => {
+      profileProjects.push(normalizeProjectEntry({ ...proj, source: 'profile' }, idx));
+    });
+  } else if (typeof safeProfile.projectsSummary === 'string' && safeProfile.projectsSummary.trim()) {
+    profileProjects.push(
+      normalizeProjectEntry(
+        {
+          title: 'Featured Profile Project',
+          role: '',
+          description: safeProfile.projectsSummary.trim(),
+          techStack: [],
+          link: safeProfile.links?.portfolio || safeProfile.links?.github || '',
+          source: 'profile',
+        },
+        0
+      )
+    );
+  }
+
+  const baseSections = {
+    education: profileEducation,
+    skills: profileSkills,
+    experience: profileExperience,
+    certifications: profileCertifications,
+    achievements: profileAchievements,
+    projects: profileProjects,
+  };
+
+  if (existingPortfolio && typeof existingPortfolio === 'object') {
+    const savedSections = normalizePortfolioSections(existingPortfolio.sections);
+    const hasSavedSections =
+      existingPortfolio.sections && typeof existingPortfolio.sections === 'object';
+
+    return {
+      studentUid: validUid,
+      slug: existingPortfolio.slug || validUid,
+      title:
+        normalizeText(existingPortfolio.title || '') ||
+        (studentName ? `${studentName} — Portfolio` : 'My Portfolio'),
+      summary:
+        existingPortfolio.summary !== undefined
+          ? String(existingPortfolio.summary).trim().slice(0, 1000)
+          : (safeProfile.bio || '').trim().slice(0, 1000),
+      tagline: normalizeText(existingPortfolio.tagline || safeProfile.headline || '').slice(0, 160),
+      isPublic: existingPortfolio.isPublic !== undefined ? Boolean(existingPortfolio.isPublic) : true,
+      featuredProjectIds: sanitizeStringArray(existingPortfolio.featuredProjectIds, 100, 20),
+      theme: ['default', 'minimal', 'academic', 'developer'].includes(existingPortfolio.theme)
+        ? existingPortfolio.theme
+        : 'default',
+      includedSections: normalizeIncludedSections(existingPortfolio.includedSections),
+      sections: hasSavedSections ? savedSections : baseSections,
+    };
+  }
+
+  return {
+    studentUid: validUid,
+    slug: validUid,
+    title: studentName ? `${studentName} — Portfolio` : 'My Portfolio',
+    summary: (safeProfile.bio || '').trim().slice(0, 1000),
+    tagline: normalizeText(safeProfile.headline || '').slice(0, 160),
+    isPublic: true,
+    featuredProjectIds: [],
+    theme: 'default',
+    includedSections: { ...DEFAULT_PORTFOLIO_SECTIONS },
+    sections: baseSections,
+  };
+};
 
 // ============================================================================
 // 1. STUDENT PROFILE (`students/{uid}`)
@@ -197,12 +526,16 @@ export const createPortfolioModel = (studentUid, data = {}) => {
   return cleanFirestorePayload({
     studentUid: validUid,
     slug: (data.slug || validUid).trim().toLowerCase().replace(/[^a-z0-9-_]/g, ''),
+    title: normalizeText(data.title || 'My Portfolio').slice(0, 140),
+    summary: (data.summary || '').trim().slice(0, 1000),
     tagline: normalizeText(data.tagline || '').slice(0, 160),
     isPublic: data.isPublic !== undefined ? Boolean(data.isPublic) : true,
     featuredProjectIds: sanitizeStringArray(data.featuredProjectIds, 100, 20),
     theme: ['default', 'minimal', 'academic', 'developer'].includes(data.theme)
       ? data.theme
       : 'default',
+    includedSections: normalizeIncludedSections(data.includedSections),
+    sections: normalizePortfolioSections(data.sections),
     schemaVersion: SCHEMA_VERSION,
     createdAt: data.createdAt || serverTimestamp(),
     updatedAt: serverTimestamp(),

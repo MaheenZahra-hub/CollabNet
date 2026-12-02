@@ -17,6 +17,7 @@ import RegisterStudent from './features/auth/pages/RegisterStudent';
 import RegisterOrg from './features/auth/pages/RegisterOrg';
 import Login from './features/auth/pages/Login';
 import ForgotPassword from './features/auth/pages/ForgotPassword';
+import SharedPortfolio from './features/student/pages/SharedPortfolio';
 
 // Protected Views
 import StudentDashboard from './features/student/pages/StudentDashboard';
@@ -38,6 +39,7 @@ export default function AppRoutes() {
     <Routes>
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/portfolio/:uid" element={<SharedPortfolio />} />
       <Route path="/auth" element={<AuthEntry />} />
       <Route path="/register" element={<Register />} />
       <Route path="/signup" element={<Register />} />

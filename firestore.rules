@@ -63,6 +63,12 @@ service cloud.firestore {
         && (!('privacy' in request.resource.data) || isValidPrivacyMap(request.resource.data.privacy));
 
       allow delete: if false;
+
+      // Student Portfolio Showcase items subcollection
+      match /portfolioItems/{itemId} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isOwner(userId);
+      }
     }
 
     // Owner-only privacy & notification settings
@@ -84,9 +90,15 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.studentUid == request.auth.uid;
     }
 
-    // Preserves teammate access to other collections while requiring authentication
+    // Owner-managed student portfolios (Issue 7.1)
+    match /portfolios/{userId} {
+      allow read, create, update: if isOwner(userId);
+      allow delete: if false;
+    }
+
+    // Temporary dev fallback for other collections
     match /{document=**} {
-      allow read, write: if isSignedIn() && request.time < timestamp.date(2026, 12, 2);
+      allow read, write: if isSignedIn() && request.time < timestamp.date(2027, 1, 1);
     }
   }
 }

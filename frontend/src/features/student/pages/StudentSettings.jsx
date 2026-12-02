@@ -9,6 +9,7 @@ import { useAuth } from '../../../context/authContext';
 import {
   DEFAULT_STUDENT_PRIVACY,
   getStudentPrivacySettings,
+  updatePortfolioVisibility,
   updateStudentPrivacySettings,
 } from '../../../services/studentService';
 
@@ -45,9 +46,14 @@ export default function StudentSettings() {
   const [matchAlerts, setMatchAlerts] = useState(true);
 
   const [feedbackBanner, setFeedbackBanner] = useState({ type: '', message: '' });
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const [resetLoading, setResetLoading] = useState(false);
   const [resetFeedback, setResetFeedback] = useState({ type: '', message: '' });
+
+  const shareUrl = activeUser?.uid
+    ? `${window.location.origin}/portfolio/${activeUser.uid}`
+    : '';
 
   useEffect(() => {
     let mounted = true;
@@ -100,6 +106,49 @@ export default function StudentSettings() {
     }));
   };
 
+  const handlePortfolioVisibilityChoice = (isPublic) => {
+    setPrivacy((prev) => ({
+      ...prev,
+      portfolioPublic: isPublic,
+      portfolioShareEnabled: isPublic ? prev.portfolioShareEnabled : false,
+    }));
+  };
+
+  const handleShareToggle = () => {
+    setPrivacy((prev) => {
+      if (!prev.portfolioPublic) return prev;
+      return {
+        ...prev,
+        portfolioShareEnabled: !prev.portfolioShareEnabled,
+      };
+    });
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!shareUrl || !privacy.portfolioPublic || !privacy.portfolioShareEnabled) return;
+
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const input = document.createElement('input');
+        input.value = shareUrl;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      }
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch (err) {
+      console.error('Failed to copy portfolio link:', err);
+      setFeedbackBanner({
+        type: 'error',
+        message: 'Could not copy link automatically. Please copy it manually.',
+      });
+    }
+  };
+
   const handleSavePreferences = async (e) => {
     e.preventDefault();
     if (!activeUser?.uid || saving) return;
@@ -108,13 +157,34 @@ export default function StudentSettings() {
     setFeedbackBanner({ type: '', message: '' });
 
     try {
-      const response = await updateStudentPrivacySettings(activeUser.uid, {
-        ...privacy,
-        emailNotifications,
-        matchAlerts,
-      });
+      const normalizedPortfolioPublic = Boolean(privacy.portfolioPublic);
+      const normalizedShareEnabled = normalizedPortfolioPublic
+        ? Boolean(privacy.portfolioShareEnabled)
+        : false;
 
-      const savedPrivacy = response?.data?.privacy || privacy;
+      const [response, portfolioVisRes] = await Promise.all([
+        updateStudentPrivacySettings(activeUser.uid, {
+          ...privacy,
+          portfolioPublic: normalizedPortfolioPublic,
+          portfolioShareEnabled: normalizedShareEnabled,
+          emailNotifications,
+          matchAlerts,
+        }),
+        updatePortfolioVisibility(activeUser.uid, {
+          portfolioPublic: normalizedPortfolioPublic,
+          portfolioShareEnabled: normalizedShareEnabled,
+        }).catch(() => null),
+      ]);
+
+      const savedPrivacy = {
+        ...DEFAULT_STUDENT_PRIVACY,
+        ...(response?.data?.privacy || privacy),
+        ...(portfolioVisRes?.data?.privacy || {
+          portfolioPublic: normalizedPortfolioPublic,
+          portfolioShareEnabled: normalizedShareEnabled,
+        }),
+      };
+
       setPrivacy(savedPrivacy);
 
       if (studentProfile && typeof updateStudentProfileState === 'function') {
@@ -126,7 +196,7 @@ export default function StudentSettings() {
 
       setFeedbackBanner({
         type: 'success',
-        message: 'Privacy and workspace preferences saved.',
+        message: 'Portfolio visibility, sharing, and privacy preferences saved.',
       });
       setTimeout(() => setFeedbackBanner({ type: '', message: '' }), 4000);
     } catch (err) {
@@ -164,6 +234,7 @@ export default function StudentSettings() {
   };
 
   const isPrivateMode = privacy.profileVisibility === 'private';
+  const canShareLink = Boolean(privacy.portfolioPublic && privacy.portfolioShareEnabled);
 
   return (
     <div className="sd-shell">
@@ -178,12 +249,12 @@ export default function StudentSettings() {
             </div>
             <h1 className="sd-hero-title">Settings</h1>
             <p className="sd-hero-sub">
-              Control who can view your student profile, which profile sections are shared, and your notification preferences.
+              Control who can view your student profile, manage portfolio visibility and sharing, and update notifications.
             </p>
           </div>
           <div className="sd-hero-actions">
-            <Link to="/student/profile" className="sd-hero-cta-primary sd-focusable">
-              <span>Edit Academic Profile</span>
+            <Link to="/student/portfolio" className="sd-hero-cta-primary sd-focusable">
+              <span>Open My Portfolio</span>
             </Link>
           </div>
         </section>
@@ -211,15 +282,163 @@ export default function StudentSettings() {
           </div>
         ) : (
           <div className="sd-grid">
-            {/* Left Column: Privacy & Preferences Form */}
+            {/* Left Column: Privacy, Portfolio Visibility & Preferences Form */}
             <div className="sd-col-left">
               <form
                 onSubmit={handleSavePreferences}
                 className="sd-card"
                 style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '22px' }}
               >
-                {/* Section 1: Audience Visibility */}
+                {/* Portfolio Visibility & Sharing */}
                 <div>
+                  <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0F172A' }}>
+                    Portfolio Visibility &amp; Sharing
+                  </h2>
+                  <p style={{ margin: '4px 0 14px 0', fontSize: '12.5px', color: '#64748B' }}>
+                    Choose whether your portfolio is public or private, and enable or disable your shareable link.
+                  </p>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginBottom: '12px' }}>
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        padding: '14px',
+                        borderRadius: '12px',
+                        backgroundColor: privacy.portfolioPublic ? '#EFF6FF' : 'var(--off-white)',
+                        border: `1px solid ${privacy.portfolioPublic ? '#93C5FD' : 'var(--border)'}`,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="portfolioVisibility"
+                        checked={Boolean(privacy.portfolioPublic)}
+                        onChange={() => handlePortfolioVisibilityChoice(true)}
+                        style={{ marginTop: '3px', accentColor: '#2563EB', cursor: 'pointer' }}
+                      />
+                      <div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                          Public Portfolio
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                          Permitted portfolio sections and showcase items can be viewed publicly.
+                        </div>
+                      </div>
+                    </label>
+
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        padding: '14px',
+                        borderRadius: '12px',
+                        backgroundColor: !privacy.portfolioPublic ? '#EFF6FF' : 'var(--off-white)',
+                        border: `1px solid ${!privacy.portfolioPublic ? '#93C5FD' : 'var(--border)'}`,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="portfolioVisibility"
+                        checked={!privacy.portfolioPublic}
+                        onChange={() => handlePortfolioVisibilityChoice(false)}
+                        style={{ marginTop: '3px', accentColor: '#2563EB', cursor: 'pointer' }}
+                      />
+                      <div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                          Private Portfolio
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                          Restricted to you. External viewers and share links are blocked.
+                        </div>
+                      </div>
+                    </label>
+                  </div>
+
+                  <label
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '16px',
+                      padding: '14px 16px',
+                      borderRadius: '12px',
+                      backgroundColor: 'var(--off-white)',
+                      border: '1px solid var(--border)',
+                      opacity: privacy.portfolioPublic ? 1 : 0.6,
+                      cursor: privacy.portfolioPublic ? 'pointer' : 'not-allowed',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                        Enable Shareable Link
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                        {privacy.portfolioPublic
+                          ? 'Allow people with your portfolio link to open your public portfolio view.'
+                          : 'Set portfolio visibility to Public before enabling link sharing.'}
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={!privacy.portfolioPublic}
+                      checked={canShareLink}
+                      onChange={handleShareToggle}
+                      style={{ width: '18px', height: '18px', accentColor: '#2563EB' }}
+                    />
+                  </label>
+
+                  {canShareLink && shareUrl && (
+                    <div
+                      style={{
+                        marginTop: '12px',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        backgroundColor: '#F8FAFC',
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '12.5px',
+                          color: '#334155',
+                          wordBreak: 'break-all',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {shareUrl}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyShareLink}
+                        className="sd-focusable"
+                        style={{
+                          padding: '7px 14px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--blue-border)',
+                          backgroundColor: 'var(--blue-light)',
+                          color: 'var(--blue-dark)',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {copiedLink ? 'Copied!' : 'Copy Share Link'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Section 1: Audience Visibility */}
+                <div style={{ borderTop: '1px solid #F1F5F9', paddingTop: '18px' }}>
                   <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0F172A' }}>
                     Profile Visibility Audience
                   </h2>
@@ -537,6 +756,19 @@ export default function StudentSettings() {
                 <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
                   Account &amp; Privacy Status
                 </h2>
+
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    Portfolio Status
+                  </div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D4ED8', marginTop: '2px' }}>
+                    {privacy.portfolioPublic
+                      ? canShareLink
+                        ? 'Public • Share Link Active'
+                        : 'Public • Share Link Disabled'
+                      : 'Private'}
+                  </div>
+                </div>
 
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
