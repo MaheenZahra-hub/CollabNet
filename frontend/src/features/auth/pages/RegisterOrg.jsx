@@ -6,6 +6,7 @@ import Spinner from '../../../components/ui/Spinner';
 import { useAuth } from '../../../context/authContext';
 import { useNotification } from '../../../context/notificationContext';
 import { auth } from '../../../config/firebase';
+import { sendVerificationEmail } from '../../../services/authService';
 import {
   getMyOrganizationApplication,
   getOrganizationProfile,
@@ -642,8 +643,9 @@ if (shouldCreateAccount) {
     );
   }
 
-  showNotification('Organization application submitted for review.', 'success');
-  navigate('/register-org', { replace: true });
+  await sendVerificationEmail();
+  showNotification('Organization application submitted. Please verify your email to continue.', 'success');
+  navigate('/verify-email', { replace: true });
 } else {
   const applicationResponse = await getMyOrganizationApplication();
   const status = String(applicationResponse?.data?.status || '')
@@ -759,7 +761,7 @@ if (shouldCreateAccount) {
             </p>
           </div>
           <div className="auth-footer">
-            Â© 2026 CollabNet. All rights reserved.
+            Ã‚Â© 2026 CollabNet. All rights reserved.
           </div>
         </div>
       )}
@@ -770,7 +772,7 @@ if (shouldCreateAccount) {
         >
           {!isProfileRoute && (
             <Link className="auth-back-link" to="/auth">
-              â† Back to account options
+              Ã¢â€ Â Back to account options
             </Link>
           )}
           <div className="auth-heading">
@@ -1155,7 +1157,7 @@ if (shouldCreateAccount) {
                             : "Show account password"
                         }
                       >
-                        ðŸ‘
+                        Ã°Å¸â€˜Â
                       </button>
                     </div>
                     {fieldErrors.accountPassword && (
@@ -1238,7 +1240,7 @@ if (shouldCreateAccount) {
                                     fontSize: "12px",
                                   }}
                                 >
-                                  {strength.criteria[key] ? "âœ“" : "â—‹"} {label}
+                                  {strength.criteria[key] ? "Ã¢Å“â€œ" : "Ã¢â€”â€¹"} {label}
                                 </small>
                               ))}
                             </div>
@@ -1292,7 +1294,7 @@ if (shouldCreateAccount) {
                             : "Show confirmation password"
                         }
                       >
-                        ðŸ‘
+                        Ã°Å¸â€˜Â
                       </button>
                     </div>
                     {confirmAccountPassword &&
@@ -1309,7 +1311,7 @@ if (shouldCreateAccount) {
                         id="organization-confirm-password-status"
                         style={{ color: "#16a34a" }}
                       >
-                        âœ“ Passwords match.
+                        Ã¢Å“â€œ Passwords match.
                       </small>
                     ) : fieldErrors.confirmAccountPassword ? (
                       <small

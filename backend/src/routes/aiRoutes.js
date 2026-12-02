@@ -2,6 +2,8 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 
 import verifyToken from "../middleware/authMiddleware.js";
+import requireVerifiedEmail from "../middleware/requireVerifiedEmail.js";
+
 import { getMatches } from "../controllers/matchController.js";
 import {
   generateRoadmap,
@@ -32,14 +34,34 @@ const aiLimiter = rateLimit({
 // Apply rate limiting before the routes
 router.use(aiLimiter);
 
-// AI endpoints
-router.post("/match", verifyToken, getMatches);
-router.get("/roadmaps", verifyToken, getMyRoadmaps);
-router.get("/roadmap/:id", verifyToken, getRoadmapById);
-router.patch("/roadmap/:id/progress", verifyToken, updateRoadmapProgressController);
-router.post("/roadmap", verifyToken, generateRoadmap);
-router.post("/career-recommendations", verifyToken, recommendCareerDomains);
-router.post("/portfolio/bio", verifyToken, generateBioDraft);
-router.post("/portfolio/project-description", verifyToken, generateProjectDescriptionDraft);
+// AI endpoints require authentication and verified email
+router.post("/match", verifyToken, requireVerifiedEmail, getMatches);
+router.get("/roadmaps", verifyToken, requireVerifiedEmail, getMyRoadmaps);
+router.get("/roadmap/:id", verifyToken, requireVerifiedEmail, getRoadmapById);
+router.patch(
+  "/roadmap/:id/progress",
+  verifyToken,
+  requireVerifiedEmail,
+  updateRoadmapProgressController,
+);
+router.post("/roadmap", verifyToken, requireVerifiedEmail, generateRoadmap);
+router.post(
+  "/career-recommendations",
+  verifyToken,
+  requireVerifiedEmail,
+  recommendCareerDomains,
+);
+router.post(
+  "/portfolio/bio",
+  verifyToken,
+  requireVerifiedEmail,
+  generateBioDraft,
+);
+router.post(
+  "/portfolio/project-description",
+  verifyToken,
+  requireVerifiedEmail,
+  generateProjectDescriptionDraft,
+);
 
 export default router;

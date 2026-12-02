@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+﻿import { useState, useEffect, useMemo, useCallback } from 'react';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
@@ -14,11 +14,6 @@ import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 import OpportunityCard from '../components/OpportunityCard';
-import {
-  USE_TEMP_MOCK_OPPORTUNITIES,
-  TEMP_MOCK_OPPORTUNITIES,
-} from '../data/tempMockOpportunities';
-
 const PAGE_SIZE = 9;
 
 const CATEGORY_OPTIONS = [
@@ -126,13 +121,7 @@ export default function OpportunityFeed() {
         }
       }
 
-      const finalItems =
-        deduped.length === 0 && USE_TEMP_MOCK_OPPORTUNITIES
-          ? TEMP_MOCK_OPPORTUNITIES.map((item) => ({
-              ...item,
-              isExpired: isRecordExpired(item),
-            }))
-          : deduped;
+      const finalItems = deduped;
 
       setOpportunities(finalItems);
       setSavedIds(saved.status === 'fulfilled' && Array.isArray(saved.value) ? saved.value : []);
@@ -396,7 +385,7 @@ export default function OpportunityFeed() {
                   cursor: 'pointer',
                 }}
               >
-                {remoteOnly ? '✓ Remote Only' : 'Remote Only'}
+                {remoteOnly ? 'âœ“ Remote Only' : 'Remote Only'}
               </button>
 
               <button
@@ -414,7 +403,7 @@ export default function OpportunityFeed() {
                   cursor: 'pointer',
                 }}
               >
-                {onlyMatched ? '✓ Showing Skill Matches' : 'Filter by My Skills'}
+                {onlyMatched ? 'âœ“ Showing Skill Matches' : 'Filter by My Skills'}
               </button>
 
               <button
@@ -432,7 +421,7 @@ export default function OpportunityFeed() {
                   cursor: 'pointer',
                 }}
               >
-                {includeExpired ? '✓ Including Expired' : 'Show Expired'}
+                {includeExpired ? 'âœ“ Including Expired' : 'Show Expired'}
               </button>
             </div>
           }
@@ -465,7 +454,7 @@ export default function OpportunityFeed() {
           sortOptions={[
             { value: 'recommended', label: 'Best Skill Match' },
             { value: 'deadline', label: 'Soonest Deadline' },
-            { value: 'title', label: 'Title (A–Z)' },
+            { value: 'title', label: 'Title (Aâ€“Z)' },
           ]}
           sortValue={sortBy}
           onSortChange={setSortBy}
