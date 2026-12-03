@@ -15,6 +15,7 @@ const request = async (operation) => {
       error.response.data?.error || error.response.data?.message || 'Request failed'
     );
     apiError.status = error.response.status;
+    apiError.code = error.response.data?.code;
     apiError.validationErrors = error.response.data?.validationErrors || [];
     throw apiError;
   }

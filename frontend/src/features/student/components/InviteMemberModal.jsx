@@ -1,31 +1,49 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
-export default function InviteMemberModal({ isOpen, onClose, onSubmit, defaultTeamName = '' }) {
+export default function InviteMemberModal({
+  isOpen,
+  onClose,
+  onSubmit,
+  defaultTeamName = '',
+  recipient = null,
+  recipients = [],
+  recipientsLoading = false,
+  recipientsError = '',
+}) {
   const [teamName, setTeamName] = useState(defaultTeamName);
-  const [toName, setToName] = useState('');
-  const [toEmail, setToEmail] = useState('');
+  const [recipientUid, setRecipientUid] = useState('');
   const [role, setRole] = useState('Frontend Developer');
   const [message, setMessage] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!toEmail.trim()) return;
+    const selectedRecipient = recipient
+      || recipients.find((student) => (student.uid || student.id) === recipientUid);
+    const selectedUid = selectedRecipient?.uid || selectedRecipient?.id;
+    if (!selectedUid) {
+      setSubmitError('Select a discoverable student to invite.');
+      return;
+    }
+
     setSubmitting(true);
+    setSubmitError('');
     try {
       await onSubmit({
         teamName: teamName.trim() || 'CollabNet Build Team',
-        toName: toName.trim() || toEmail.split('@')[0],
-        toEmail: toEmail.trim(),
+        toUid: selectedUid,
+        toName: selectedRecipient.fullName || selectedRecipient.name || 'Student',
         role: role.trim() || 'Contributor',
         message: message.trim(),
       });
-      setToName('');
-      setToEmail('');
       setMessage('');
       onClose();
+    } catch (error) {
+      setSubmitError(error.message || 'The invitation could not be sent.');
     } finally {
       setSubmitting(false);
     }
@@ -90,26 +108,42 @@ export default function InviteMemberModal({ isOpen, onClose, onSubmit, defaultTe
           </div>
 
           <div className="form-group">
-            <label htmlFor="invite-name">Teammate Name</label>
-            <input
-              id="invite-name"
-              type="text"
-              value={toName}
-              onChange={(e) => setToName(e.target.value)}
-              placeholder="e.g., Sara Ahmed"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="invite-email">University Email *</label>
-            <input
-              id="invite-email"
-              type="email"
-              required
-              value={toEmail}
-              onChange={(e) => setToEmail(e.target.value)}
-              placeholder="student@university.edu.pk"
-            />
+            <label htmlFor="invite-recipient">Discoverable student *</label>
+            {recipient ? (
+              <input
+                id="invite-recipient"
+                type="text"
+                value={recipient.fullName || recipient.name || 'Student'}
+                readOnly
+              />
+            ) : (
+              <select
+                id="invite-recipient"
+                required
+                value={recipientUid}
+                onChange={(e) => setRecipientUid(e.target.value)}
+                disabled={recipientsLoading || recipients.length === 0}
+              >
+                <option value="">
+                  {recipientsLoading ? 'Loading students...' : 'Select a student'}
+                </option>
+                {recipients.map((student) => {
+                  const uid = student.uid || student.id;
+                  return (
+                    <option key={uid} value={uid}>
+                      {student.fullName || student.name || 'Student'}
+                      {student.university ? ` — ${student.university}` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+            {recipientsError && <p role="alert">{recipientsError}</p>}
+            {!recipient && !recipientsLoading && recipients.length === 0 && !recipientsError && (
+              <p>
+                No discoverable students are available. <Link to="/student/discovery">Find teammates</Link>.
+              </p>
+            )}
           </div>
 
           <div className="form-group">
@@ -146,13 +180,14 @@ export default function InviteMemberModal({ isOpen, onClose, onSubmit, defaultTe
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (!recipient && recipients.length === 0)}
               className="btn btn-primary"
               style={{ cursor: 'pointer' }}
             >
               {submitting ? 'Sending...' : 'Send Invite'}
             </button>
           </div>
+          {submitError && <p role="alert">{submitError}</p>}
         </form>
       </div>
     </div>

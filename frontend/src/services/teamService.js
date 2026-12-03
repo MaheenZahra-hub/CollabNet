@@ -10,6 +10,8 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
+import { createInvitationModel } from '../models/studentModels.js';
+import { isValidInvitationResponseStatus } from '../utils/invitationSecurity.js';
 
 const PROJECTS_COLLECTION = 'studentProjects';
 const TEAMS_COLLECTION = 'studentTeams';
@@ -95,18 +97,11 @@ export const getTeamInvites = async (uid) => {
  * Sends a team collaboration invite to another student.
  */
 export const sendTeamInvite = async (inviteData) => {
-  const payload = {
-    fromUid: inviteData.fromUid,
-    fromName: inviteData.fromName || 'Student',
-    toUid: inviteData.toUid || '',
-    toEmail: (inviteData.toEmail || '').trim(),
-    toName: (inviteData.toName || inviteData.toEmail || 'Collaborator').trim(),
-    teamName: (inviteData.teamName || 'Project Team').trim(),
-    role: (inviteData.role || 'Contributor').trim(),
-    message: (inviteData.message || '').trim(),
-    status: 'pending',
-    createdAt: serverTimestamp(),
-  };
+  const payload = createInvitationModel(
+    inviteData.fromUid,
+    inviteData.toUid,
+    inviteData,
+  );
 
   const docRef = await addDoc(collection(db, INVITES_COLLECTION), payload);
   return { id: docRef.id, ...payload };
@@ -116,6 +111,9 @@ export const sendTeamInvite = async (inviteData) => {
  * Responds to an incoming team invite ('accepted' | 'declined').
  */
 export const respondToTeamInvite = async (inviteId, status) => {
+  if (!isValidInvitationResponseStatus(status)) {
+    throw new Error('Invitation response must be accepted or declined.');
+  }
   const ref = doc(db, INVITES_COLLECTION, inviteId);
   await updateDoc(ref, { status, respondedAt: serverTimestamp() });
 };

@@ -10,6 +10,10 @@ import {
   buildOrganizationEventPayload,
   isOpportunityOpen,
 } from '../utils/organizationEvent.js';
+import {
+  buildOrganizationApplicationView,
+  persistOrganizationApplication,
+} from '../utils/organizationApplication.js';
 import { expireDueOrganizationEvents } from '../services/organizationEventExpiration.js';
 
 const allowedCategories = [
@@ -64,6 +68,11 @@ const eventTimestamp = (value) => {
 };
 
 const normalizeText = (value) => (typeof value === 'string' ? value.trim() : '');
+const serializeTimestamp = (value) => {
+  if (value && typeof value.toDate === 'function') return value.toDate().toISOString();
+  if (value instanceof Date) return value.toISOString();
+  return typeof value === 'string' ? value : null;
+};
 
 const isValidEmail = (value) => {
   if (!value || value.length > 254) return false;
@@ -392,62 +401,48 @@ export const submitOrganizationApplication = async (req, res) => {
       });
     }
 
+    const authUser = await auth.getUser(uid);
     const payload = buildOrganizationPayload(req.body);
 
-    const applicationRef = db.collection('organizationApplications').doc(uid);
-    const profileRef = db.collection('organizations').doc(uid);
+    const result = await persistOrganizationApplication({
+      db,
+      uid,
+      profile: payload,
+      serverTimestamp: admin.firestore.FieldValue.serverTimestamp(),
+      accountDisabled: authUser.disabled,
+    });
 
-    const [existingApplication, existingProfile] = await Promise.all([
-      applicationRef.get(),
-      profileRef.get(),
-    ]);
-
-    const existingData = existingApplication.exists
-      ? existingApplication.data()
-      : {};
-
-    const existingStatus = String(existingData.status || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s-]+/g, '_');
-
-    // Only new applications and applications needing changes can be submitted.
-    if (
-      existingApplication.exists &&
-      !['pending', 'needs_changes'].includes(existingStatus)
-    ) {
-      return res.status(409).json({
+    if (!result.submitted) {
+      const conflicts = {
+        approved_legacy_profile: {
+          code: 'ORGANIZATION_ALREADY_APPROVED',
+          error: 'This organization is already approved. Update its profile instead of submitting another application.',
+        },
+        pending_application: {
+          code: 'ORGANIZATION_APPLICATION_PENDING',
+          error: 'An organization application is already pending review.',
+        },
+        processed_application: {
+          code: 'ORGANIZATION_APPLICATION_PROCESSED',
+          error: 'This organization application has already been processed and cannot be resubmitted.',
+        },
+        terminal_legacy_profile: {
+          code: 'ORGANIZATION_PROFILE_NOT_SUBMITTABLE',
+          error: 'This organization profile cannot be reset for application. Contact an administrator.',
+        },
+        disabled_account: {
+          code: 'ORGANIZATION_ACCOUNT_DISABLED',
+          error: 'This organization account is disabled and cannot submit an application.',
+        },
+      };
+      const conflict = conflicts[result.reason] || conflicts.processed_application;
+      return res.status(result.reason === 'disabled_account' ? 403 : 409).json({
         success: false,
-        error: 'An organization application for this account has already been processed.',
+        ...conflict,
       });
     }
 
-    const now = admin.firestore.FieldValue.serverTimestamp();
-    const batch = db.batch();
-
-    // Merge preserves existing application metadata and decision history.
-    batch.set(applicationRef, {
-      uid,
-      profile: payload,
-      status: 'pending',
-      updatedAt: now,
-      ...(existingApplication.exists
-        ? { lastResubmittedAt: now }
-        : { submittedAt: now }),
-    }, { merge: true });
-
-    // Keep an existing organization profile synchronized with the application.
-    if (existingProfile.exists) {
-      batch.set(profileRef, {
-        verificationStatus: 'pending',
-        status: 'pending',
-        updatedAt: now,
-      }, { merge: true });
-    }
-
-    await batch.commit();
-
-    return res.status(existingApplication.exists ? 200 : 201).json({
+    return res.status(result.created ? 201 : 200).json({
       success: true,
       status: 'pending',
       message: 'Organization application submitted for administrator approval.',
@@ -477,16 +472,21 @@ export const getMyOrganizationApplication = async (req, res) => {
       return res.status(401).json({ success: false, error: 'Unauthorized: user identity unavailable.' });
     }
 
-    const application = await db.collection('organizationApplications').doc(uid).get();
-    if (!application.exists) {
-      return res.status(404).json({ success: false, error: 'Organization application not found.' });
-    }
+    const [applicationSnapshot, profileSnapshot] = await Promise.all([
+      db.collection('organizationApplications').doc(uid).get(),
+      db.collection('organizations').doc(uid).get(),
+    ]);
+    const application = applicationSnapshot.exists ? applicationSnapshot.data() : null;
+    const profile = profileSnapshot.exists ? profileSnapshot.data() : null;
+    const view = buildOrganizationApplicationView(application, profile);
 
     return res.status(200).json({
       success: true,
       data: {
-        status: application.data().status,
-        profile: application.data().profile,
+        ...view,
+        submittedAt: serializeTimestamp(application?.submittedAt),
+        lastResubmittedAt: serializeTimestamp(application?.lastResubmittedAt),
+        updatedAt: serializeTimestamp(application?.updatedAt),
       },
     });
   } catch (error) {
@@ -696,7 +696,17 @@ export const createOrUpdateOrganizationProfile = async (req, res) => {
       ...(existingSnapshot.exists ? {} : { createdAt: admin.firestore.FieldValue.serverTimestamp() }),
     };
 
-    await docRef.set(profileToSave, { merge: true });
+    const applicationRef = db.collection('organizationApplications').doc(orgUid);
+    const applicationSnapshot = await applicationRef.get();
+    const batch = db.batch();
+    batch.set(docRef, profileToSave, { merge: true });
+    if (applicationSnapshot.exists && applicationSnapshot.data()?.status === 'approved') {
+      batch.set(applicationRef, {
+        profile: profileToSave,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    await batch.commit();
 
     return res.status(existingSnapshot.exists ? 200 : 201).json({
       success: true,

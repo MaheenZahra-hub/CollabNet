@@ -6,6 +6,10 @@
 
 import { serverTimestamp } from 'firebase/firestore';
 import { normalizeText, normalizeUrl } from '../utils/formValidation.js';
+import {
+  buildInvitationNotificationFields,
+  canonicalInvitationIdentity,
+} from '../utils/invitationSecurity.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -709,18 +713,14 @@ export const createTeamMembershipModel = (teamId, studentUid, data = {}) => {
 // 7. INVITATION (`teamInvites/{id}`)
 // ============================================================================
 export const createInvitationModel = (senderUid, recipientUid, data = {}) => {
-  const validSender = assertUid(senderUid, 'Sender UID');
-  const validRecipient = assertUid(recipientUid, 'Recipient UID');
-  if (validSender === validRecipient) {
-    throw new Error('Cannot send an invitation to yourself.');
-  }
+  const identity = canonicalInvitationIdentity(senderUid, recipientUid, data);
 
   return cleanFirestorePayload({
-    fromUid: validSender,
-    senderUid: validSender,
+    fromUid: identity.fromUid,
+    senderUid: identity.fromUid,
     fromName: normalizeText(data.fromName || 'Student'),
-    toUid: validRecipient,
-    recipientUid: validRecipient,
+    toUid: identity.toUid,
+    recipientUid: identity.toUid,
     toEmail: (data.toEmail || '').trim().toLowerCase(),
     toName: normalizeText(data.toName || data.toEmail || 'Collaborator'),
     targetType: ['team', 'project'].includes(data.targetType) ? data.targetType : 'team',
@@ -728,13 +728,16 @@ export const createInvitationModel = (senderUid, recipientUid, data = {}) => {
     teamName: normalizeText(data.teamName || data.targetTitle || 'Project Team'),
     role: normalizeText(data.role || data.proposedRole || 'Contributor'),
     message: (data.message || '').trim().slice(0, 500),
-    status: ['pending', 'accepted', 'declined', 'revoked'].includes(data.status)
-      ? data.status
-      : 'pending',
+    status: 'pending',
     schemaVersion: SCHEMA_VERSION,
     createdAt: data.createdAt || serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+};
+
+export const createInvitationNotificationModel = (recipientUid, invitationId, invitation) => {
+  const fields = buildInvitationNotificationFields(recipientUid, invitationId, invitation);
+  return createNotificationModel(fields.recipientUid, fields);
 };
 
 // ============================================================================
@@ -743,6 +746,7 @@ export const createInvitationModel = (senderUid, recipientUid, data = {}) => {
 export const createNotificationModel = (recipientUid, data = {}) => {
   const validRecipient = assertUid(recipientUid, 'Recipient UID');
   return cleanFirestorePayload({
+    invitationId: data.invitationId,
     recipientUid: validRecipient,
     actorUid: data.actorUid || null,
     type: [

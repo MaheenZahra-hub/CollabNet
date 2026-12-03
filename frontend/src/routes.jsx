@@ -10,6 +10,7 @@ import AuthEntry from './features/auth/pages/AuthEntry';
 import Register from './features/auth/pages/Register';
 import RegisterStudent from './features/auth/pages/RegisterStudent';
 import RegisterOrg from './features/auth/pages/RegisterOrg';
+import PendingApproval from './features/auth/pages/PendingApproval';
 import Login from './features/auth/pages/Login';
 import ForgotPassword from './features/auth/pages/ForgotPassword';
 import SharedPortfolio from './features/student/pages/SharedPortfolio';
@@ -104,6 +105,7 @@ export default function AppRoutes() {
 
         {/* Organization Workspace */}
         <Route element={<RoleBasedRoute allowedRoles={['organization']} />}>
+          <Route path="/pending-approval" element={<PendingApproval />} />
           <Route element={<OrganizationLayout />}>
             <Route path="/org-dashboard" element={<Navigate to="/org/dashboard" replace />} />
             <Route path="/org/dashboard" element={<OrgDashboard />} />

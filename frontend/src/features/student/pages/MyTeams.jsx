@@ -10,6 +10,7 @@ import {
   respondToTeamInvite,
   saveTeamCharter,
 } from '../../../services/teamService';
+import { getDiscoverableStudents } from '../../../services/studentService';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
@@ -31,6 +32,9 @@ export default function MyTeams() {
 
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [selectedTeamForInvite, setSelectedTeamForInvite] = useState('');
+  const [inviteRecipients, setInviteRecipients] = useState([]);
+  const [inviteRecipientsLoading, setInviteRecipientsLoading] = useState(false);
+  const [inviteRecipientsError, setInviteRecipientsError] = useState('');
   const [charterTeam, setCharterTeam] = useState(null);
 
   useEffect(() => {
@@ -71,6 +75,25 @@ export default function MyTeams() {
     });
     setOutgoingInvites((prev) => [created, ...prev]);
     setActiveTab('outgoing');
+  };
+
+  const handleOpenInviteModal = async (teamName = '') => {
+    setSelectedTeamForInvite(teamName);
+    setInviteModalOpen(true);
+    setInviteRecipientsLoading(true);
+    setInviteRecipientsError('');
+    try {
+      const students = await getDiscoverableStudents();
+      setInviteRecipients(
+        students.filter((student) => (student.uid || student.id) !== activeUser?.uid),
+      );
+    } catch (error) {
+      console.error('Failed to load discoverable invitation recipients:', error);
+      setInviteRecipients([]);
+      setInviteRecipientsError('Could not load students to invite. Please try again.');
+    } finally {
+      setInviteRecipientsLoading(false);
+    }
   };
 
   const handleRespond = async (invite, status) => {
@@ -121,10 +144,7 @@ export default function MyTeams() {
             <>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedTeamForInvite('');
-                  setInviteModalOpen(true);
-                }}
+                onClick={() => handleOpenInviteModal()}
                 className="sd-focusable"
                 style={{
                   padding: '10px 16px',
@@ -185,7 +205,7 @@ export default function MyTeams() {
             primaryAction={{ label: 'Discover Teammates', to: '/student/discovery' }}
             secondaryAction={{
               label: '+ Send Team Invite',
-              onClick: () => setInviteModalOpen(true),
+              onClick: () => handleOpenInviteModal(),
             }}
           />
         ) : (
@@ -206,8 +226,7 @@ export default function MyTeams() {
                 onDecline={(inv) => handleRespond(inv, 'declined')}
                 onOpenCharter={(team) => setCharterTeam(team)}
                 onInviteMember={(team) => {
-                  setSelectedTeamForInvite(team.teamName || '');
-                  setInviteModalOpen(true);
+                  handleOpenInviteModal(team.teamName || '');
                 }}
               />
             ))}
@@ -216,8 +235,12 @@ export default function MyTeams() {
       </main>
 
       <InviteMemberModal
+        key={inviteModalOpen ? `my-teams-${selectedTeamForInvite}` : 'my-teams-closed'}
         isOpen={inviteModalOpen}
         defaultTeamName={selectedTeamForInvite}
+        recipients={inviteRecipients}
+        recipientsLoading={inviteRecipientsLoading}
+        recipientsError={inviteRecipientsError}
         onClose={() => setInviteModalOpen(false)}
         onSubmit={handleSendInvite}
       />

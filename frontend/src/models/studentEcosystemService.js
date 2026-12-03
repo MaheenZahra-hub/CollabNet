@@ -22,6 +22,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { auth, db } from '../config/firebase.js';
+import { isInvitationResponseAuthorized } from '../utils/invitationSecurity.js';
 import {
   COLLECTIONS,
   DOC_IDS,
@@ -37,7 +38,7 @@ import {
   createTeamModel,
   createTeamMembershipModel,
   createInvitationModel,
-  createNotificationModel,
+  createInvitationNotificationModel,
   createUserSettingsModel,
 } from '../models/studentModels.js';
 
@@ -164,7 +165,9 @@ export const saveStudentPortfolio = async (uid, data) => {
   const ref = doc(db, COLLECTIONS.PORTFOLIOS, uid);
   const existing = await getDoc(ref);
   if (existing.exists()) {
-    const { studentUid: _ignored, createdAt: _ignoredCreated, ...safeUpdates } = data;
+    const { ...safeUpdates } = data;
+    delete safeUpdates.studentUid;
+    delete safeUpdates.createdAt;
     await updateDoc(ref, {
       ...safeUpdates,
       schemaVersion: SCHEMA_VERSION,
@@ -294,19 +297,10 @@ export const sendInvitationWithNotification = async (senderUid, recipientUid, in
 
   const batch = writeBatch(db);
   const inviteRef = doc(collection(db, COLLECTIONS.TEAM_INVITES));
-  const notifRef = doc(collection(db, COLLECTIONS.NOTIFICATIONS));
+  const notifRef = doc(db, COLLECTIONS.NOTIFICATIONS, inviteRef.id);
 
   batch.set(inviteRef, payload);
-  batch.set(
-    notifRef,
-    createNotificationModel(recipientUid, {
-      actorUid: senderUid,
-      type: 'invitation',
-      title: 'New Collaboration Invitation',
-      body: `${payload.fromName} invited you to join ${payload.teamName} as ${payload.role}.`,
-      link: '/my-teams',
-    })
-  );
+  batch.set(notifRef, createInvitationNotificationModel(recipientUid, inviteRef.id, payload));
 
   await batch.commit();
   return { id: inviteRef.id, ...payload };
@@ -319,7 +313,7 @@ export const acceptTeamInvitationRecord = async (recipientUid, invitationId) => 
   if (!inviteSnap.exists()) throw new Error('Invitation not found.');
 
   const invite = inviteSnap.data();
-  if (invite.toUid !== recipientUid && invite.recipientUid !== recipientUid) {
+  if (!isInvitationResponseAuthorized(invite, recipientUid)) {
     throw new Error('Forbidden: Only the recipient can accept this invitation.');
   }
 
@@ -386,7 +380,8 @@ export const fetchUserSettings = async (uid) => {
 
 export const saveUserSettings = async (uid, updates) => {
   assertAuthenticatedOwner(uid);
-  const { uid: _ignored, ...safeUpdates } = updates;
+  const { ...safeUpdates } = updates;
+  delete safeUpdates.uid;
   await setDoc(
     doc(db, COLLECTIONS.USER_SETTINGS, uid),
     { uid, ...safeUpdates, schemaVersion: SCHEMA_VERSION, updatedAt: serverTimestamp() },

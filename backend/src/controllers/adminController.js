@@ -1,4 +1,5 @@
 import { auth, db, admin } from '../config/firebaseAdmin.js';
+import { hasRequestChangesReason } from '../utils/organizationActionValidation.js';
 
 const USER_ROLES = ['student', 'organization', 'admin'];
 
@@ -142,7 +143,7 @@ export const listOrganizations = async (req, res) => {
       const applicationSnapshot = await db.collection('organizationApplications').doc(doc.id).get();
       const application = applicationSnapshot.exists ? serializeDocument(applicationSnapshot) : null;
       const authUser = await ensureAuthUser(doc.id).catch(() => null);
-      const resolvedStatus = normalizeOrganizationStatus(profile.verificationStatus || application?.status || profile.status);
+      const resolvedStatus = normalizeOrganizationStatus(application?.status || profile.verificationStatus || profile.status);
       return {
         uid: doc.id,
         ...profile,
@@ -187,7 +188,7 @@ export const getOrganizationDetails = async (req, res) => {
     const profile = profileSnapshot.exists ? serializeDocument(profileSnapshot) : null;
     const application = applicationSnapshot.exists ? serializeDocument(applicationSnapshot) : null;
     const authUser = await ensureAuthUser(uid);
-    const status = normalizeOrganizationStatus(profile?.verificationStatus || application?.status || profile?.status);
+    const status = normalizeOrganizationStatus(application?.status || profile?.verificationStatus || profile?.status);
     const history = appendDecisionHistory(
       application?.decisionHistory || application?.history || profile?.decisionHistory || profile?.history || [],
       null
@@ -220,6 +221,12 @@ export const updateOrganizationStatus = async (req, res) => {
 
   if (!uid) return res.status(400).json({ success: false, error: 'A valid organization UID is required.' });
   if (!allowedActions.includes(action)) return res.status(400).json({ success: false, error: 'Invalid organization action.' });
+  if (action === 'request_changes' && !hasRequestChangesReason(reason)) {
+    return res.status(400).json({
+      success: false,
+      error: 'A reason is required when requesting changes.',
+    });
+  }
 
   try {
     const authUser = await ensureAuthUser(uid);
@@ -233,7 +240,7 @@ export const updateOrganizationStatus = async (req, res) => {
     const [profileSnapshot, applicationSnapshot] = await Promise.all([profileRef.get(), applicationRef.get()]);
     const profile = profileSnapshot.exists ? profileSnapshot.data() : null;
     const application = applicationSnapshot.exists ? applicationSnapshot.data() : null;
-    const previousStatus = normalizeOrganizationStatus(profile?.verificationStatus || application?.status || profile?.status);
+    const previousStatus = normalizeOrganizationStatus(application?.status || profile?.verificationStatus || profile?.status);
 
     if (action === 'approve' && previousStatus === 'approved') {
       return res.status(409).json({ success: false, error: 'This organization is already approved.' });

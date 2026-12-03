@@ -147,6 +147,34 @@ function ProfileField({
     </div>
   );
 }
+
+const profileToFormData = (profile = {}, accountEmail = "") => ({
+  ...defaultForm,
+  organizationName: profile.organizationName || "",
+  category: profile.category || "",
+  university: profile.university || "",
+  contactEmail: profile.contactEmail || accountEmail || "",
+  contactPersonName: profile.contactPersonName || "",
+  contactPersonRole: profile.contactPersonRole || "",
+  contactPhone: profile.contactPhone || "",
+  tagline: profile.tagline || "",
+  about: profile.about || "",
+  objectives: profile.objectives || "",
+  industry: profile.industry || "",
+  website: profile.socialLinks?.website || profile.website || "",
+  linkedin: profile.socialLinks?.linkedin || "",
+  instagram: profile.socialLinks?.instagram || "",
+  portfolioUrl: profile.socialLinks?.portfolioUrl || "",
+  githubUrl: profile.socialLinks?.githubUrl || "",
+  verificationUrl: profile.socialLinks?.verificationUrl || "",
+  city: profile.city || "",
+  country: profile.country || "",
+  address: profile.address || "",
+  logoUrl: profile.logoUrl || "",
+  avatarIcon: profile.avatarIcon || "",
+  focusAreas: Array.isArray(profile.focusAreas) ? profile.focusAreas : [],
+});
+
 export default function RegisterOrg() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -170,6 +198,9 @@ export default function RegisterOrg() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [showAccountPassword, setShowAccountPassword] = useState(false);
+  const [applicationStatus, setApplicationStatus] = useState("not_submitted");
+  const [changesRequestedReason, setChangesRequestedReason] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const creatingAccount = !user && !auth.currentUser;
   const nonOrganizationUserSignedIn = Boolean(
     (user || auth.currentUser) && userRole !== "organization",
@@ -307,11 +338,13 @@ export default function RegisterOrg() {
         return;
       }
       if (!user) {
+        setApplicationStatus("not_submitted");
         setProfileLoadFailed(false);
         setLoadingProfile(false);
         return;
       }
       if (userRole !== "organization") {
+        setApplicationStatus("not_submitted");
         setProfileLoadFailed(false);
         setFormData((previous) => ({
           ...previous,
@@ -326,34 +359,23 @@ export default function RegisterOrg() {
         let applicationStatus = '';
         try {
           const applicationResponse = await getMyOrganizationApplication();
-          applicationStatus = String(applicationResponse?.data?.status || '').trim().toLowerCase();
-          const applicationProfile = applicationResponse?.data?.profile;
-          if (['pending', 'needs_changes'].includes(applicationStatus) && applicationProfile) {
-            setFormData({
-              organizationName: applicationProfile.organizationName || '',
-              category: applicationProfile.category || '',
-              university: applicationProfile.university || '',
-              contactEmail: applicationProfile.contactEmail || user.email || '',
-              contactPersonName: applicationProfile.contactPersonName || '',
-              contactPersonRole: applicationProfile.contactPersonRole || '',
-              contactPhone: applicationProfile.contactPhone || '',
-              tagline: applicationProfile.tagline || '',
-              about: applicationProfile.about || '',
-              objectives: applicationProfile.objectives || '',
-              industry: applicationProfile.industry || '',
-              website: applicationProfile.socialLinks?.website || '',
-              linkedin: applicationProfile.socialLinks?.linkedin || '',
-              instagram: applicationProfile.socialLinks?.instagram || '',
-              portfolioUrl: applicationProfile.socialLinks?.portfolioUrl || '',
-              githubUrl: applicationProfile.socialLinks?.githubUrl || '',
-              verificationUrl: applicationProfile.socialLinks?.verificationUrl || '',
-              city: applicationProfile.city || '',
-              country: applicationProfile.country || '',
-              address: applicationProfile.address || '',
-              logoUrl: applicationProfile.logoUrl || '',
-              avatarIcon: applicationProfile.avatarIcon || '',
-              focusAreas: Array.isArray(applicationProfile.focusAreas) ? applicationProfile.focusAreas : [],
-            });
+          const applicationData = applicationResponse?.data || {};
+          applicationStatus = String(applicationData.status || 'not_submitted')
+            .trim()
+            .toLowerCase();
+          const applicationProfile = applicationData.profile;
+          setApplicationStatus(applicationStatus);
+          setChangesRequestedReason(applicationData.changesRequestedReason || "");
+          if (applicationData.hasApplication && applicationStatus === 'pending') {
+            navigate('/pending-approval', { replace: true });
+            setLoadingProfile(false);
+            return;
+          }
+          if (
+            applicationProfile
+            && ['pending', 'needs_changes', 'not_submitted'].includes(applicationStatus)
+          ) {
+            setFormData(profileToFormData(applicationProfile, user.email));
             setLoadingProfile(false);
             return;
           }
@@ -395,33 +417,7 @@ export default function RegisterOrg() {
         if (active && response?.success && response.data) {
           setProfileLoadFailed(false);
           setErrors((previous) => ({ ...previous, form: "" }));
-          setFormData({
-            organizationName: response.data.organizationName || "",
-            category: response.data.category || "",
-            university: response.data.university || "",
-            contactEmail: response.data.contactEmail || user.email || "",
-            contactPersonName: response.data.contactPersonName || "",
-            contactPersonRole: response.data.contactPersonRole || "",
-            contactPhone: response.data.contactPhone || "",
-            tagline: response.data.tagline || "",
-            about: response.data.about || "",
-            objectives: response.data.objectives || "",
-            industry: response.data.industry || "",
-            website: response.data.socialLinks?.website || "",
-            linkedin: response.data.socialLinks?.linkedin || "",
-            instagram: response.data.socialLinks?.instagram || "",
-            portfolioUrl: response.data.socialLinks?.portfolioUrl || "",
-            githubUrl: response.data.socialLinks?.githubUrl || "",
-            verificationUrl: response.data.socialLinks?.verificationUrl || "",
-            city: response.data.city || "",
-            country: response.data.country || "",
-            address: response.data.address || "",
-            logoUrl: response.data.logoUrl || "",
-            avatarIcon: response.data.avatarIcon || "",
-            focusAreas: Array.isArray(response.data.focusAreas)
-              ? response.data.focusAreas
-              : [],
-          });
+          setFormData(profileToFormData(response.data, user.email));
         }
       } catch (error) {
         if (active && error?.status === 404) {
@@ -449,7 +445,7 @@ export default function RegisterOrg() {
     return () => {
       active = false;
     };
-  }, [user, authLoading, userRole, profileLoadAttempt]);
+  }, [user, authLoading, userRole, profileLoadAttempt, navigate]);
   const handleChange = (event) => {
     const { name, value } = event.target;
     const nextValues = { ...formData, [name]: value };
@@ -580,6 +576,11 @@ export default function RegisterOrg() {
     if (Object.values(nextErrors).some(Boolean)) {
       return;
     }
+    if (!reviewing) {
+      setReviewing(true);
+      return;
+    }
+
     const shouldCreateAccount = !auth.currentUser;
     setSavingMessage(
       shouldCreateAccount ? "Creating account..." : "Saving profile...",
@@ -643,14 +644,20 @@ if (shouldCreateAccount) {
   }
 
   showNotification('Organization application submitted for review.', 'success');
-  navigate('/register-org', { replace: true });
+  navigate('/pending-approval', { replace: true });
 } else {
   const applicationResponse = await getMyOrganizationApplication();
   const status = String(applicationResponse?.data?.status || '')
     .trim()
     .toLowerCase();
+  const hasApplication = applicationResponse?.data?.hasApplication !== false;
 
-  if (['pending', 'needs_changes'].includes(status)) {
+  if (status === 'pending' && hasApplication) {
+    navigate('/pending-approval', { replace: true });
+    return;
+  }
+
+  if (status === 'needs_changes') {
     const response = await submitOrganizationApplication(payload);
 
     if (!response?.success) {
@@ -660,13 +667,11 @@ if (shouldCreateAccount) {
     }
 
     showNotification(
-      status === 'needs_changes'
-        ? 'Updated organization application submitted for review.'
-        : 'Pending organization application updated.',
+      'Updated organization application submitted for review.',
       'success'
     );
 
-    navigate('/register-org', { replace: true });
+    navigate('/pending-approval', { replace: true });
   } else if (status === 'approved') {
     const response = await saveOrganizationProfile(payload);
 
@@ -678,6 +683,17 @@ if (shouldCreateAccount) {
 
     showNotification('Organization profile saved successfully.', 'success');
     navigate('/org-dashboard', { replace: true });
+  } else if (!hasApplication || status === 'not_submitted') {
+    const response = await submitOrganizationApplication(payload);
+
+    if (!response?.success) {
+      throw new Error(
+        response?.error || 'Unable to submit organization application.'
+      );
+    }
+
+    showNotification('Organization application submitted for review.', 'success');
+    navigate('/pending-approval', { replace: true });
   } else if (status === 'rejected') {
     throw new Error(
       'This application was rejected. Contact an administrator before resubmitting.'
@@ -689,8 +705,23 @@ if (shouldCreateAccount) {
       }
     }
   } catch (error) {
+      if (error?.status === 409 && [
+        'ORGANIZATION_ALREADY_APPROVED',
+        'ORGANIZATION_APPLICATION_PENDING',
+        'ORGANIZATION_APPLICATION_PROCESSED',
+      ].includes(error.code)) {
+        navigate(
+          error.code === 'ORGANIZATION_ALREADY_APPROVED'
+            ? '/org-dashboard'
+            : '/pending-approval',
+          { replace: true },
+        );
+        return;
+      }
+
       const emailAlreadyExists =
-        error?.code === "auth/email-already-in-use" || error?.status === 409;
+        error?.code === "auth/email-already-in-use"
+        || (error?.status === 409 && !error?.code);
       const signInRecoveryNeeded = registrationCreated && !signInCompleted;
       const recoveryNeeded = emailAlreadyExists || signInRecoveryNeeded;
       const message = emailAlreadyExists
@@ -738,6 +769,31 @@ if (shouldCreateAccount) {
       setSigningOut(false);
     }
   };
+  const reviewFields = [
+    ["Organization name", formData.organizationName],
+    ["Category", formData.category],
+    ["University / institution", formData.university],
+    ["Official contact email", formData.contactEmail],
+    ["Contact person", formData.contactPersonName],
+    ["Contact role", formData.contactPersonRole],
+    ["Phone", formData.contactPhone],
+    ["Website", formData.website],
+    ["LinkedIn", formData.linkedin],
+    ["Instagram", formData.instagram],
+    ["Portfolio", formData.portfolioUrl],
+    ["GitHub", formData.githubUrl],
+    ["City", formData.city],
+    ["Country", formData.country],
+    ["Address", formData.address],
+    ["Tagline", formData.tagline],
+    ["About / mission", formData.about],
+    ["Objectives", formData.objectives],
+    ["Industry / domain", formData.industry],
+    ["Focus areas", formData.focusAreas.join(", ")],
+    ["Logo URL", formData.logoUrl],
+    ["Verification evidence URL", formData.verificationUrl],
+    ["Placeholder icon", formData.avatarIcon],
+  ];
   return (
     <div className={isProfileRoute ? "section-container od-main org-profile-page" : "auth-page"}>
       {!isProfileRoute && (
@@ -826,6 +882,12 @@ if (shouldCreateAccount) {
               )}
             </div>
           )}
+          {applicationStatus === "needs_changes" && changesRequestedReason && (
+            <div className="form-error" role="status" style={{ marginBottom: "16px" }}>
+              <strong>Administrator requested changes:</strong>{" "}
+              {changesRequestedReason}
+            </div>
+          )}
           {authLoading || loadingProfile ? (
             <Spinner label="Loading organization profile..." />
           ) : nonOrganizationUserSignedIn && !saving ? (
@@ -848,6 +910,42 @@ if (shouldCreateAccount) {
                 {signingOut ? "Signing Out..." : "Sign Out and Continue"}
               </button>
             </div>
+          ) : reviewing ? (
+            <section className="auth-form" aria-labelledby="organization-review-title">
+              <h3 id="organization-review-title">Review your organization information</h3>
+              <p>Check the details below before submitting. Use “Back to edit” to make corrections.</p>
+              <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px 20px" }}>
+                {reviewFields.map(([label, value]) => (
+                  <div key={label}>
+                    <dt style={{ fontWeight: 700 }}>{label}</dt>
+                    <dd style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>{value || "Not provided"}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setReviewing(false)}
+                  disabled={saving}
+                >
+                  Back to edit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary auth-submit"
+                  onClick={handleSubmit}
+                  disabled={saving}
+                >
+                  {saving && <Spinner size="small" inline label={savingMessage || "Submitting"} />}
+                  {saving
+                    ? savingMessage
+                    : applicationStatus === "approved"
+                      ? "Save profile"
+                      : "Submit application"}
+                </button>
+              </div>
+            </section>
           ) : (
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
               <h3
@@ -1664,8 +1762,8 @@ if (shouldCreateAccount) {
                 {saving
                   ? savingMessage
                   : userRole === "organization"
-                    ? "Save organization profile"
-                    : "Create profile and continue"}
+                    ? "Review organization information"
+                    : "Review and continue"}
               </button>
             </form>
           )}
