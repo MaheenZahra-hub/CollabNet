@@ -5,7 +5,10 @@
 
 import { Router } from "express";
 import verifyToken from "../middleware/authMiddleware.js";
-import { requireAdminRole } from "../middleware/requireRole.js";
+import {
+  requireAdminRole,
+  requireApprovedOrganizationRole,
+} from "../middleware/requireRole.js";
 import {
   getOpportunitiesHandler,
   getOpportunityByIdHandler,
@@ -15,38 +18,49 @@ import {
 
 const router = Router();
 
-// Student/public discovery: returns only verified, published, active opportunities
+// Public discovery: only verified, published, active opportunities.
 router.get("/", getOpportunitiesHandler);
 
-// Student/public detail view: returns single verified, published opportunity
+// Public detail view: only verified, published opportunities.
 router.get("/:id", getOpportunityByIdHandler);
 
-// Verified organizations or admins can submit/ingest opportunities (queued as pending/draft unless admin verifies)
+// Only approved organizations and administrators can submit opportunities.
 router.post(
   "/",
   verifyToken,
   (req, res, next) => {
-    if (req.user?.role === "admin" || req.user?.role === "organization") {
+    if (req.user?.role === "admin") {
       return next();
     }
-    return res.status(403).json({
-      success: false,
-      error: "Forbidden: organization or administrator role required.",
-    });
+
+    return requireApprovedOrganizationRole(req, res, next);
   },
-  createOpportunityHandler
+  createOpportunityHandler,
 );
 
-// Update opportunity details or admin verification/publication status
-router.patch("/:id", verifyToken, updateOpportunityHandler);
+// Only admins and approved organizations can attempt updates.
+// The service additionally verifies organization ownership.
+router.patch(
+  "/:id",
+  verifyToken,
+  (req, res, next) => {
+    if (req.user?.role === "admin") {
+      return next();
+    }
 
-// Dedicated admin verification route
+    return requireApprovedOrganizationRole(req, res, next);
+  },
+  updateOpportunityHandler,
+);
+
+// Only administrators can verify and publish opportunities.
 router.patch("/:id/verify", verifyToken, requireAdminRole, (req, res, next) => {
   req.body = {
     ...req.body,
     verificationStatus: "verified",
     publicationStatus: req.body?.publicationStatus || "published",
   };
+
   return updateOpportunityHandler(req, res, next);
 });
 
