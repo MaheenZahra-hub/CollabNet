@@ -18,6 +18,75 @@ import OpportunityCard from '../components/OpportunityCard';
 
 const PAGE_SIZE = 9;
 
+// Set to false once real Firestore opportunities are published for testing
+const ENABLE_LOCAL_TEST_MOCKS = false;
+
+const LOCAL_MOCK_OPPORTUNITIES = [
+  {
+    id: 'mock-opp-1',
+    title: 'Full-Stack Web Engineering Internship',
+    organization: 'CivicTech Lahore',
+    category: 'internship',
+    description:
+      'Build responsive React interfaces and Node.js/Express REST APIs for student collaboration tools.',
+    eligibility: 'BSCS / Software Engineering students',
+    skills: ['React', 'JavaScript', 'Node.js', 'Tailwind CSS'],
+    location: 'Lahore / Hybrid',
+    isRemote: false,
+    deadline: '2027-02-20T23:59:59.000Z',
+    applicationUrl: 'https://example.org/apply/fullstack-intern',
+    source: {
+      sourceType: 'verified_org',
+      sourceName: 'CivicTech Lahore',
+      sourceUrl: 'https://example.org/fullstack-intern',
+    },
+    verificationStatus: 'verified',
+    publicationStatus: 'published',
+  },
+  {
+    id: 'mock-opp-2',
+    title: 'Applied AI & ML Student Fellowship',
+    organization: 'Kinnaird Computing Lab',
+    category: 'fellowship',
+    description:
+      'Collaborate on Python data pipelines, evaluation harnesses, and applied LLM workflows.',
+    eligibility: 'Undergraduate CS & AI students',
+    skills: ['Python', 'Machine Learning', 'Git'],
+    location: 'Remote',
+    isRemote: true,
+    deadline: '2027-03-05T23:59:59.000Z',
+    applicationUrl: 'https://example.org/apply/ai-fellowship',
+    source: {
+      sourceType: 'verified_org',
+      sourceName: 'Kinnaird Computing Lab',
+      sourceUrl: 'https://example.org/ai-fellowship',
+    },
+    verificationStatus: 'verified',
+    publicationStatus: 'published',
+  },
+  {
+    id: 'mock-opp-3',
+    title: 'UI/UX Product Design Challenge',
+    organization: 'DesignSystems Collective',
+    category: 'hackathon',
+    description:
+      'Design accessible mobile and web workflows, wireframes, and interactive prototypes.',
+    eligibility: 'Open to all university students',
+    skills: ['Figma', 'UI/UX', 'Prototyping'],
+    location: 'Online',
+    isRemote: true,
+    deadline: '2027-01-28T23:59:59.000Z',
+    applicationUrl: 'https://example.org/apply/uiux-challenge',
+    source: {
+      sourceType: 'curated_feed',
+      sourceName: 'DesignSystems Collective',
+      sourceUrl: 'https://example.org/uiux-challenge',
+    },
+    verificationStatus: 'verified',
+    publicationStatus: 'published',
+  },
+];
+
 const CATEGORY_OPTIONS = [
   { value: 'all', label: 'All Categories' },
   { value: 'internship', label: 'Internships' },
@@ -35,14 +104,16 @@ function isRecordExpired(opp) {
   if (typeof opp?.isExpired === 'boolean') return opp.isExpired;
   const rawDeadline = opp?.applicationDeadline || opp?.deadline;
   if (!rawDeadline) return false;
-  const dateObj = typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
+  const dateObj =
+    typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
   return !Number.isNaN(dateObj.getTime()) && dateObj.getTime() < Date.now();
 }
 
 function getDeadlineTimestamp(opp) {
   const rawDeadline = opp?.applicationDeadline || opp?.deadline;
   if (!rawDeadline) return Number.POSITIVE_INFINITY;
-  const dateObj = typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
+  const dateObj =
+    typeof rawDeadline?.toDate === 'function' ? rawDeadline.toDate() : new Date(rawDeadline);
   return Number.isNaN(dateObj.getTime()) ? Number.POSITIVE_INFINITY : dateObj.getTime();
 }
 
@@ -53,7 +124,8 @@ function isRecordVerifiedAndPublished(opp) {
 }
 
 function getSafeExternalUrl(opp) {
-  const candidate = opp?.applicationUrl || opp?.applyUrl || opp?.externalUrl || opp?.source?.sourceUrl;
+  const candidate =
+    opp?.applicationUrl || opp?.applyUrl || opp?.externalUrl || opp?.source?.sourceUrl;
   if (!candidate || typeof candidate !== 'string') return null;
   try {
     const parsed = new URL(candidate.trim());
@@ -103,9 +175,12 @@ export default function OpportunityFeed() {
         activeUser?.uid ? fetchOpportunityRecommendations({ limit: 20 }) : Promise.resolve(null),
       ]);
 
-      const apiOpps = apiResult.status === 'fulfilled' && Array.isArray(apiResult.value) ? apiResult.value : [];
+      const apiOpps =
+        apiResult.status === 'fulfilled' && Array.isArray(apiResult.value) ? apiResult.value : [];
       const legacyFeed =
-        legacyResult.status === 'fulfilled' && Array.isArray(legacyResult.value) ? legacyResult.value : [];
+        legacyResult.status === 'fulfilled' && Array.isArray(legacyResult.value)
+          ? legacyResult.value
+          : [];
 
       if (apiResult.status === 'rejected' && legacyResult.status === 'rejected') {
         throw apiResult.reason || new Error('Unable to load opportunities right now.');
@@ -125,6 +200,14 @@ export default function OpportunityFeed() {
         }
       }
 
+      const finalItems =
+        deduped.length === 0 && ENABLE_LOCAL_TEST_MOCKS
+          ? LOCAL_MOCK_OPPORTUNITIES.map((item) => ({
+              ...item,
+              isExpired: isRecordExpired(item),
+            }))
+          : deduped;
+
       const recMap = {};
       const aiPayload = aiResult.status === 'fulfilled' ? aiResult.value : null;
       const aiList = Array.isArray(aiPayload?.recommendations)
@@ -139,7 +222,7 @@ export default function OpportunityFeed() {
         }
       }
 
-      setOpportunities(deduped);
+      setOpportunities(finalItems);
       setAiRecommendationsById(recMap);
       setSavedIds(saved.status === 'fulfilled' && Array.isArray(saved.value) ? saved.value : []);
 
@@ -171,7 +254,16 @@ export default function OpportunityFeed() {
   // Reset pagination when active filters change
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, viewTab, categoryFilter, remoteOnly, deadlineBefore, onlyMatched, includeExpired, sortBy]);
+  }, [
+    searchQuery,
+    viewTab,
+    categoryFilter,
+    remoteOnly,
+    deadlineBefore,
+    onlyMatched,
+    includeExpired,
+    sortBy,
+  ]);
 
   const handleToggleSave = async (opp) => {
     if (!activeUser?.uid) return;
@@ -227,6 +319,14 @@ export default function OpportunityFeed() {
   const visiblePool = useMemo(() => {
     return includeExpired ? opportunities : opportunities.filter((opp) => !opp.isExpired);
   }, [opportunities, includeExpired]);
+
+  const availableOpportunityIds = useMemo(() => {
+    return new Set(visiblePool.map((opp) => String(opp.id)));
+  }, [visiblePool]);
+
+  const visibleSavedCount = useMemo(() => {
+    return savedIds.filter((id) => availableOpportunityIds.has(String(id))).length;
+  }, [savedIds, availableOpportunityIds]);
 
   const enrichedOpportunities = useMemo(() => {
     return visiblePool.map((opp) => {
@@ -327,7 +427,7 @@ export default function OpportunityFeed() {
 
   const filterTabs = [
     { id: 'all', label: 'All Opportunities', count: visiblePool.length },
-    { id: 'saved', label: 'Saved', count: savedIds.length },
+    { id: 'saved', label: 'Saved', count: visibleSavedCount },
   ];
 
   const resetAllFilters = () => {
@@ -513,7 +613,14 @@ export default function OpportunityFeed() {
             <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#991B1B' }}>
               Unable to load opportunities
             </h2>
-            <p style={{ margin: '8px auto 18px auto', fontSize: '13px', color: '#7F1D1D', maxWidth: '460px' }}>
+            <p
+              style={{
+                margin: '8px auto 18px auto',
+                fontSize: '13px',
+                color: '#7F1D1D',
+                maxWidth: '460px',
+              }}
+            >
               {error}
             </p>
             <button
