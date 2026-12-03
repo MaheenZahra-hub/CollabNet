@@ -14,10 +14,6 @@ import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 import OpportunityCard from '../components/OpportunityCard';
-import {
-  USE_TEMP_MOCK_OPPORTUNITIES,
-  TEMP_MOCK_OPPORTUNITIES,
-} from '../data/tempMockOpportunities';
 
 const PAGE_SIZE = 9;
 
