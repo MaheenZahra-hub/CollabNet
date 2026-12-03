@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
+import ComingSoonCard from '../../../components/ui/ComingSoonCard';
 import { useAuth } from '../../../context/authContext';
 import {
   getStudentTeams,
@@ -17,6 +18,8 @@ import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmp
 import MatchCard from '../components/MatchCard';
 import InviteMemberModal from '../components/InviteMemberModal';
 import TeamCharterModal from '../components/TeamCharterModal';
+
+const SHOW_COMING_SOON = true;
 
 export default function MyTeams() {
   const { user, currentUser } = useAuth();
@@ -38,6 +41,11 @@ export default function MyTeams() {
   const [charterTeam, setCharterTeam] = useState(null);
 
   useEffect(() => {
+    if (SHOW_COMING_SOON) {
+      setLoading(false);
+      return;
+    }
+
     let mounted = true;
     async function loadCollaborations() {
       if (!activeUser?.uid) {
@@ -65,6 +73,40 @@ export default function MyTeams() {
       mounted = false;
     };
   }, [activeUser?.uid]);
+
+  const currentItems = useMemo(() => {
+    const source =
+      activeTab === 'incoming'
+        ? incomingInvites
+        : activeTab === 'outgoing'
+        ? outgoingInvites
+        : teams;
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return source;
+
+    return source.filter((item) =>
+      [item.teamName, item.name, item.fromName, item.toName, item.toEmail, item.role, item.description]
+        .filter(Boolean)
+        .some((val) => val.toLowerCase().includes(q))
+    );
+  }, [activeTab, teams, incomingInvites, outgoingInvites, searchQuery]);
+
+  if (SHOW_COMING_SOON) {
+    return (
+      <div className="sd-shell">
+        <Navbar />
+        <main className="sd-main">
+          <ComingSoonCard
+            eyebrow="APPLICATIONS & COLLABORATION"
+            title="Applications"
+            description="This page is scheduled for a future enhancement. Your existing teams and invitation code is preserved for when it is ready."
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   const handleSendInvite = async (payload) => {
     if (!activeUser?.uid) return;
@@ -105,24 +147,6 @@ export default function MyTeams() {
     await saveTeamCharter(teamId, charter);
     setTeams((prev) => prev.map((t) => (t.id === teamId ? { ...t, charter } : t)));
   };
-
-  const currentItems = useMemo(() => {
-    const source =
-      activeTab === 'incoming'
-        ? incomingInvites
-        : activeTab === 'outgoing'
-        ? outgoingInvites
-        : teams;
-
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return source;
-
-    return source.filter((item) =>
-      [item.teamName, item.name, item.fromName, item.toName, item.toEmail, item.role, item.description]
-        .filter(Boolean)
-        .some((val) => val.toLowerCase().includes(q))
-    );
-  }, [activeTab, teams, incomingInvites, outgoingInvites, searchQuery]);
 
   const tabs = [
     { id: 'teams', label: 'Active Teams', count: teams.length },

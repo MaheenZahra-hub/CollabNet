@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
+import ComingSoonCard from '../../../components/ui/ComingSoonCard';
 import { useAuth } from '../../../context/authContext';
 import {
   getStudentProjects,
@@ -11,6 +12,8 @@ import {
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
+
+const SHOW_COMING_SOON = true;
 
 export default function MyProjects() {
   const { user, currentUser } = useAuth();
@@ -36,6 +39,11 @@ export default function MyProjects() {
   });
 
   useEffect(() => {
+    if (SHOW_COMING_SOON) {
+      setLoading(false);
+      return;
+    }
+
     let mounted = true;
     async function fetchProjects() {
       if (!activeUser?.uid) {
@@ -58,6 +66,43 @@ export default function MyProjects() {
       mounted = false;
     };
   }, [activeUser?.uid]);
+
+  const filteredProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return projects
+      .filter((proj) => {
+        const matchesStatus =
+          statusFilter === 'all' || (proj.status || '').toLowerCase() === statusFilter;
+        const matchesSearch =
+          !q ||
+          (proj.title || '').toLowerCase().includes(q) ||
+          (proj.description || '').toLowerCase().includes(q) ||
+          (proj.domain || '').toLowerCase().includes(q) ||
+          (proj.skillsNeeded || []).some((s) => s.toLowerCase().includes(q));
+        return matchesStatus && matchesSearch;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
+        if (sortBy === 'roles') return (b.openRoles || 0) - (a.openRoles || 0);
+        return 0;
+      });
+  }, [projects, searchQuery, statusFilter, sortBy]);
+
+  if (SHOW_COMING_SOON) {
+    return (
+      <div className="sd-shell">
+        <Navbar />
+        <main className="sd-main">
+          <ComingSoonCard
+            eyebrow="PROJECT WORKSPACE"
+            title="Projects"
+            description="Project workspace features are scheduled for a future update. Your existing project logic is preserved for when it is ready."
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   const handleCreateProject = async (e) => {
     e.preventDefault();
@@ -119,27 +164,6 @@ export default function MyProjects() {
       console.error('Failed to delete project:', err);
     }
   };
-
-  const filteredProjects = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return projects
-      .filter((proj) => {
-        const matchesStatus =
-          statusFilter === 'all' || (proj.status || '').toLowerCase() === statusFilter;
-        const matchesSearch =
-          !q ||
-          (proj.title || '').toLowerCase().includes(q) ||
-          (proj.description || '').toLowerCase().includes(q) ||
-          (proj.domain || '').toLowerCase().includes(q) ||
-          (proj.skillsNeeded || []).some((s) => s.toLowerCase().includes(q));
-        return matchesStatus && matchesSearch;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
-        if (sortBy === 'roles') return (b.openRoles || 0) - (a.openRoles || 0);
-        return 0;
-      });
-  }, [projects, searchQuery, statusFilter, sortBy]);
 
   const filterTabs = [
     { id: 'all', label: 'All Projects', count: projects.length },
@@ -211,7 +235,6 @@ export default function MyProjects() {
           </div>
         )}
 
-        {/* Inline Create Project Form */}
         {showCreateForm && (
           <section className="sd-card" style={{ padding: '24px' }} aria-label="Create project post">
             <h2 style={{ margin: '0 0 16px 0', fontSize: '17px', fontWeight: 800 }}>
