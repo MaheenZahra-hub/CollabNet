@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
 import { useAuth } from '../../../context/authContext';
@@ -6,11 +7,15 @@ import { getStudentFirestoreDoc } from '../../../services/studentService';
 import {
   getOpportunitiesFeed,
   getOpportunityApplicationUrl,
-  getSavedOpportunityIds,
-  toggleSaveOpportunity,
 } from '../../../services/eventService';
 import { fetchVerifiedOpportunities } from '../../../services/opportunityService';
 import { fetchOpportunityRecommendations } from '../../../services/aiService';
+import {
+  fetchTrackedOpportunities,
+  saveOpportunityForStudent,
+  unsaveOpportunityForStudent,
+  updateTrackedApplicationStatus,
+} from '../../../services/savedOpportunityService';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
@@ -167,13 +172,16 @@ export default function OpportunityFeed() {
       setLoading(true);
       setError('');
 
-      const [apiResult, legacyResult, saved, profile, aiResult] = await Promise.allSettled([
-        fetchVerifiedOpportunities({ includeExpired: true }),
-        getOpportunitiesFeed(),
-        activeUser?.uid ? getSavedOpportunityIds(activeUser.uid) : Promise.resolve([]),
-        activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
-        activeUser?.uid ? fetchOpportunityRecommendations({ limit: 20 }) : Promise.resolve(null),
-      ]);
+      const [apiResult, legacyResult, trackedEntries, profile, aiResult] =
+        await Promise.allSettled([
+          fetchVerifiedOpportunities({ includeExpired: true }),
+          getOpportunitiesFeed(),
+          activeUser?.uid
+            ? fetchTrackedOpportunities('All')
+            : Promise.resolve([]),
+          activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
+          activeUser?.uid ? fetchOpportunityRecommendations({ limit: 20 }) : Promise.resolve(null),
+        ]);
 
       const apiOpps =
         apiResult.status === 'fulfilled' && Array.isArray(apiResult.value) ? apiResult.value : [];
@@ -222,9 +230,22 @@ export default function OpportunityFeed() {
         }
       }
 
+      const trackedList =
+        trackedEntries.status === 'fulfilled' && Array.isArray(trackedEntries.value)
+          ? trackedEntries.value
+          : [];
+
       setOpportunities(finalItems);
       setAiRecommendationsById(recMap);
-      setSavedIds(saved.status === 'fulfilled' && Array.isArray(saved.value) ? saved.value : []);
+      setSavedIds(
+        trackedList.map((entry) => entry?.opportunityId).filter(Boolean)
+      );
+      setAppliedIds(
+        trackedList
+          .filter((entry) => entry?.status === 'Applied')
+          .map((entry) => entry?.opportunityId)
+          .filter(Boolean)
+      );
 
       const profileData = profile.status === 'fulfilled' ? profile.value : null;
       setStudentSkills(
@@ -266,17 +287,27 @@ export default function OpportunityFeed() {
   ]);
 
   const handleToggleSave = async (opp) => {
-    if (!activeUser?.uid) return;
+    if (!activeUser?.uid || !opp?.id) return;
+    setFeedbackBanner('');
+    setFeedbackIsError(false);
+
     try {
       const currentlySaved = savedIds.includes(opp.id);
-      const nextState = await toggleSaveOpportunity(activeUser.uid, opp, currentlySaved);
-      setSavedIds((prev) =>
-        nextState ? [...new Set([...prev, opp.id])] : prev.filter((id) => id !== opp.id)
-      );
+      if (currentlySaved) {
+        await unsaveOpportunityForStudent(opp.id);
+        setSavedIds((prev) => prev.filter((id) => id !== opp.id));
+        setFeedbackBanner('Removed from Saved Opportunities.');
+      } else {
+        await saveOpportunityForStudent(opp.id, opp);
+        setSavedIds((prev) => [...new Set([...prev, opp.id])]);
+        setFeedbackBanner('Saved to Saved Opportunities.');
+      }
     } catch (err) {
       console.error('Failed to update saved opportunity:', err);
       setFeedbackIsError(true);
-      setFeedbackBanner('Could not update saved state. Please try again.');
+      setFeedbackBanner(
+        err?.response?.data?.error || 'Could not update saved state. Please try again.'
+      );
       setTimeout(() => {
         setFeedbackBanner('');
         setFeedbackIsError(false);
@@ -303,6 +334,18 @@ export default function OpportunityFeed() {
       }
       if (!targetUrl) {
         throw new Error('This opportunity has no application link.');
+      }
+
+      if (activeUser?.uid && opp?.id) {
+        try {
+          if (!savedIds.includes(opp.id)) {
+            await saveOpportunityForStudent(opp.id, opp);
+            setSavedIds((prev) => [...new Set([...prev, opp.id])]);
+          }
+          await updateTrackedApplicationStatus(opp.id, 'Applied');
+        } catch {
+          // Non-blocking if external link opens
+        }
       }
 
       setAppliedIds((prev) => [...new Set([...prev, opp.id])]);
@@ -454,6 +497,23 @@ export default function OpportunityFeed() {
           description="Explore verified internships, fellowships, scholarships, hackathons, and open student builds matched to your skills."
           actions={
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Link
+                to="/student/saved-opportunities"
+                className="sd-focusable"
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--blue-border)',
+                  backgroundColor: 'var(--blue-light)',
+                  color: 'var(--blue-dark)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                }}
+              >
+                Saved & Tracked ({savedIds.length})
+              </Link>
+
               <select
                 aria-label="Filter by opportunity category"
                 value={categoryFilter}
@@ -751,3 +811,5 @@ export default function OpportunityFeed() {
     </div>
   );
 }
+
+

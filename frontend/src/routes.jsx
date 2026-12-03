@@ -1,9 +1,3 @@
-/**
- * @file routes.jsx
- * @description Centralized React Router configuration.
- * Maps public auth routes, unified role-based onboarding, and protected Student/Organization workspaces.
- */
-
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
@@ -35,6 +29,8 @@ import MyProjects from './features/student/pages/MyProjects';
 import MyTeams from './features/student/pages/MyTeams';
 import OpportunityFeed from './features/student/pages/OpportunityFeed';
 import OpportunityDetail from './features/student/pages/OpportunityDetail';
+import SavedOpportunities from './features/student/pages/SavedOpportunities';
+import ApplicationTracking from './features/student/pages/ApplicationTracking';
 import StudentNotifications from './features/student/pages/StudentNotifications';
 import StudentSettings from './features/student/pages/StudentSettings';
 import OrganizationOpportunities from './features/organization/pages/OrganizationOpportunities';
@@ -79,6 +75,8 @@ export default function AppRoutes() {
             <Route path="/student/applications" element={<MyTeams />} />
             <Route path="/student/opportunities" element={<OpportunityFeed />} />
             <Route path="/student/opportunities/:id" element={<OpportunityDetail />} />
+            <Route path="/student/saved-opportunities" element={<SavedOpportunities />} />
+            <Route path="/student/application-tracker" element={<ApplicationTracking />} />
             <Route path="/student/notifications" element={<StudentNotifications />} />
             <Route path="/student/settings" element={<StudentSettings />} />
 
@@ -127,3 +125,5 @@ export default function AppRoutes() {
     </Routes>
   );
 }
+
+
