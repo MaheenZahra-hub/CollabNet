@@ -1,4 +1,5 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -14,23 +15,24 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.role == 'student';
     }
 
-    function isValidUniversityEmail() {
-      return request.auth.token.email is string
-        && request.auth.token.email.matches('.*\\.(edu|edu\\.pk|ac\\.uk)$');
-    }
-
     function isValidOptionalHttpsUrl(val) {
-      return val is string && (val == '' || val.matches('^https://.*'));
+      return val is string
+        && (val == '' || val.matches('^https://.*'));
     }
 
     function isValidPrivacyMap(privacy) {
       return privacy is map
-        && (!('profileVisibility' in privacy) || privacy.profileVisibility in ['public', 'edu_only', 'private'])
+        && (!('profileVisibility' in privacy)
+          || privacy.profileVisibility in ['public', 'edu_only', 'private'])
         && (!('discoverable' in privacy) || privacy.discoverable is bool)
-        && (!('showAcademicDetails' in privacy) || privacy.showAcademicDetails is bool)
-        && (!('showCareerDetails' in privacy) || privacy.showCareerDetails is bool)
-        && (!('showSocialLinks' in privacy) || privacy.showSocialLinks is bool)
-        && (!('showContactInfo' in privacy) || privacy.showContactInfo is bool);
+        && (!('showAcademicDetails' in privacy)
+          || privacy.showAcademicDetails is bool)
+        && (!('showCareerDetails' in privacy)
+          || privacy.showCareerDetails is bool)
+        && (!('showSocialLinks' in privacy)
+          || privacy.showSocialLinks is bool)
+        && (!('showContactInfo' in privacy)
+          || privacy.showContactInfo is bool);
     }
 
     function isValidNotificationPreferencesMap(prefs) {
@@ -38,85 +40,207 @@ service cloud.firestore {
         && (!('teamInvites' in prefs) || prefs.teamInvites is bool)
         && (!('projectUpdates' in prefs) || prefs.projectUpdates is bool)
         && (!('roadmapReminders' in prefs) || prefs.roadmapReminders is bool)
-        && (!('opportunityDeadlines' in prefs) || prefs.opportunityDeadlines is bool)
+        && (!('opportunityDeadlines' in prefs)
+          || prefs.opportunityDeadlines is bool)
         && (!('accountUpdates' in prefs) || prefs.accountUpdates is bool);
     }
 
-    // Hardened Student Profile & Onboarding Rules
+    // Student profiles: private to their owner.
     match /students/{userId} {
-      allow read: if isSignedIn();
+      allow read: if isOwner(userId);
 
       allow create, update: if isOwner(userId)
         && isStudent()
-        && isValidUniversityEmail()
-        && request.resource.data.fullName is string
-        && request.resource.data.fullName.size() >= 2
-        && request.resource.data.fullName.size() <= 100
-        && request.resource.data.university is string
-        && request.resource.data.university.size() >= 2
-        && request.resource.data.degree is string
-        && request.resource.data.degree.size() >= 2
-        && request.resource.data.semester is string
-        && request.resource.data.graduationYear is int
-        && request.resource.data.skills is list
-        && request.resource.data.skills.size() >= 3
-        && request.resource.data.skills.size() <= 25
-        && request.resource.data.interests is list
-        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 250))
-        && (!('experience' in request.resource.data) || (request.resource.data.experience is string && request.resource.data.experience.size() <= 1500))
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'student'
+        && (!('privacy' in request.resource.data)
+          || isValidPrivacyMap(request.resource.data.privacy))
         && (!('links' in request.resource.data) || (
-          isValidOptionalHttpsUrl(request.resource.data.links.github) &&
-          isValidOptionalHttpsUrl(request.resource.data.links.linkedin) &&
-          isValidOptionalHttpsUrl(request.resource.data.links.portfolio)
-        ))
-        && (!('privacy' in request.resource.data) || isValidPrivacyMap(request.resource.data.privacy));
+          isValidOptionalHttpsUrl(request.resource.data.links.github)
+          && isValidOptionalHttpsUrl(request.resource.data.links.linkedin)
+          && isValidOptionalHttpsUrl(request.resource.data.links.portfolio)
+        ));
 
       allow delete: if false;
 
-      // Student Portfolio Showcase items subcollection
       match /portfolioItems/{itemId} {
-        allow read: if isSignedIn();
-        allow create, update, delete: if isOwner(userId);
+        allow read, create, update, delete: if isOwner(userId);
+      }
+
+      match /savedOpportunities/{opportunityId} {
+        allow read, create, update, delete: if isOwner(userId);
       }
     }
 
-    // Owner-only privacy & notification settings
+    // User preferences and notification settings.
     match /user_settings/{userId} {
       allow read: if isOwner(userId);
+
       allow create, update: if isOwner(userId)
-        && isValidPrivacyMap(request.resource.data)
+        && request.resource.data.uid == userId
+        && request.resource.data.profileVisibility
+          in ['public', 'edu_only', 'private']
+        && request.resource.data.themePreference
+          in ['light', 'dark', 'system']
+        && request.resource.data.emailNotifications is bool
+        && request.resource.data.inAppNotifications is bool
+        && request.resource.data.openToCollaborate is bool
+        && request.resource.data.showEmailOnPortfolio is bool
         && (!('notificationPreferences' in request.resource.data)
-          || isValidNotificationPreferencesMap(request.resource.data.notificationPreferences));
+          || isValidNotificationPreferencesMap(
+            request.resource.data.notificationPreferences
+          ));
+
       allow delete: if false;
     }
 
-    // Student-owned career roadmaps & cached progress
+    // Organization profile: owners can read their own record.
+    match /organizations/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    // Current student career roadmaps.
+    match /career_roadmaps/{roadmapId} {
+      allow read: if isSignedIn()
+        && (
+          resource.data.ownerStudentUid == request.auth.uid
+          || resource.data.isPublic == true
+        );
+
+      allow create: if isStudent()
+        && request.resource.data.ownerStudentUid == request.auth.uid
+        && request.resource.data.createdByUid == request.auth.uid;
+
+      allow update: if isStudent()
+        && resource.data.ownerStudentUid == request.auth.uid
+        && request.resource.data.ownerStudentUid == request.auth.uid
+        && request.resource.data.createdByUid == resource.data.createdByUid;
+
+      allow delete: if isStudent()
+        && resource.data.ownerStudentUid == request.auth.uid;
+    }
+
+    // Legacy career roadmap compatibility.
     match /careerRoadmaps/{roadmapId} {
-      allow read: if isSignedIn() && resource.data.studentUid == request.auth.uid;
-      allow create: if isSignedIn()
+      allow read: if isOwner(resource.data.studentUid);
+
+      allow create: if isStudent()
         && request.resource.data.studentUid == request.auth.uid
         && request.resource.data.roadmap is map;
-      allow update: if isSignedIn()
+
+      allow update: if isStudent()
         && resource.data.studentUid == request.auth.uid
         && request.resource.data.studentUid == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.studentUid == request.auth.uid;
+
+      allow delete: if isStudent()
+        && resource.data.studentUid == request.auth.uid;
     }
 
-    // Owner-managed student portfolios (Issue 7.1)
+    // Student roadmap progress.
+    match /roadmap_progress/{progressId} {
+      allow read: if isOwner(resource.data.studentUid);
+
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid;
+
+      allow delete: if isStudent()
+        && resource.data.studentUid == request.auth.uid;
+    }
+
+    // Student portfolios.
     match /portfolios/{userId} {
-      allow read, create, update: if isOwner(userId);
+      allow read: if isOwner(userId);
+
+      allow create, update: if isOwner(userId)
+        && request.resource.data.studentUid == userId;
+
       allow delete: if false;
     }
 
-    // Student notifications (created via backend Admin SDK; read/marked read by recipient)
-    match /notifications/{notificationId} {
-      allow read, update: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
-      allow create, delete: if false;
+    // Portfolio projects.
+    match /portfolio_projects/{projectId} {
+      allow read: if isOwner(resource.data.studentUid);
+
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid;
+
+      allow delete: if isStudent()
+        && resource.data.studentUid == request.auth.uid;
     }
 
-    // Temporary dev fallback for other collections
+    // Saved opportunities.
+    match /saved_opportunities/{savedId} {
+      allow read: if isOwner(resource.data.studentUid);
+
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid;
+
+      allow delete: if isStudent()
+        && resource.data.studentUid == request.auth.uid;
+    }
+
+    // Student-owned projects, including legacy ownerId records.
+    match /studentProjects/{projectId} {
+      function ownsProject(data) {
+        return isStudent()
+          && (
+            ('ownerId' in data && data.ownerId == request.auth.uid)
+            || ('ownerUid' in data && data.ownerUid == request.auth.uid)
+          );
+      }
+
+      allow read: if ownsProject(resource.data);
+
+      allow create: if isStudent()
+        && (
+          (
+            'ownerId' in request.resource.data
+            && request.resource.data.ownerId == request.auth.uid
+          )
+          || (
+            'ownerUid' in request.resource.data
+            && request.resource.data.ownerUid == request.auth.uid
+          )
+        );
+
+      allow update: if ownsProject(resource.data)
+        && !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(['ownerId', 'ownerUid']);
+
+      allow delete: if ownsProject(resource.data);
+    }
+
+    // Notifications: recipients can read and mark as read.
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.recipientUid);
+
+      // Creation remains server-side only.
+      allow create: if false;
+
+      allow update: if isOwner(resource.data.recipientUid)
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead is bool;
+
+      allow delete: if false;
+    }
+
+    // Unspecified collections are denied by default.
     match /{document=**} {
-      allow read, write: if isSignedIn() && request.time < timestamp.date(2027, 1, 1);
+      allow read, write: if false;
     }
   }
 }

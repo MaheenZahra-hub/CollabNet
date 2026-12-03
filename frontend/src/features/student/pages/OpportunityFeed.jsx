@@ -811,5 +811,3 @@ export default function OpportunityFeed() {
     </div>
   );
 }
-
-

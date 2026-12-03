@@ -12,6 +12,7 @@ import {
   isValidHttpsUrl,
   isOpportunityExpired,
   buildOpportunityDedupeKey,
+  canEditOpportunity,
 } from "../models/opportunityModel.js";
 
 const COLLECTION_NAME = "opportunities";
@@ -22,10 +23,15 @@ function createHttpError(message, statusCode = 400) {
   return err;
 }
 
-// Reject any attempt to ingest AI-generated items as real platform opportunities
+// Reject any attempt to ingest AI-generated items as real platform opportunities.
 function hasDisallowedAiSource(source) {
-  const rawType = String(source?.sourceType || "").trim().toLowerCase();
-  const rawName = String(source?.sourceName || "").trim().toLowerCase();
+  const rawType = String(source?.sourceType || "")
+    .trim()
+    .toLowerCase();
+  const rawName = String(source?.sourceName || "")
+    .trim()
+    .toLowerCase();
+
   return (
     rawType.includes("ai") ||
     rawType.includes("gemini") ||
@@ -35,7 +41,10 @@ function hasDisallowedAiSource(source) {
   );
 }
 
-export function validateOpportunityPayload(payload = {}, { isUpdate = false } = {}) {
+export function validateOpportunityPayload(
+  payload = {},
+  { isUpdate = false } = {},
+) {
   const errors = [];
 
   if (!isUpdate || payload.title !== undefined) {
@@ -48,8 +57,8 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
     payload.organization !== undefined
       ? payload.organization
       : payload.organizationName !== undefined
-      ? payload.organizationName
-      : payload.orgName;
+        ? payload.organizationName
+        : payload.orgName;
 
   if (!isUpdate || orgValue !== undefined) {
     if (!orgValue || !String(orgValue).trim()) {
@@ -61,10 +70,13 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
     payload.category !== undefined ? payload.category : payload.opportunityType;
 
   if (!isUpdate || categoryValue !== undefined) {
-    const normalizedCategory = String(categoryValue || "").trim().toLowerCase();
+    const normalizedCategory = String(categoryValue || "")
+      .trim()
+      .toLowerCase();
+
     if (!OPPORTUNITY_CATEGORIES.includes(normalizedCategory)) {
       errors.push(
-        `Invalid opportunity category. Allowed values: ${OPPORTUNITY_CATEGORIES.join(", ")}.`
+        `Invalid opportunity category. Allowed values: ${OPPORTUNITY_CATEGORIES.join(", ")}.`,
       );
     }
   }
@@ -77,7 +89,9 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
 
   if (!isUpdate || payload.applicationUrl !== undefined) {
     if (!isValidHttpsUrl(payload.applicationUrl)) {
-      errors.push("External application link (applicationUrl) must be a valid https:// URL.");
+      errors.push(
+        "External application link (applicationUrl) must be a valid https:// URL.",
+      );
     }
   }
 
@@ -85,16 +99,23 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
     if (!payload.source || typeof payload.source !== "object") {
       errors.push("Source metadata object is required.");
     } else if (hasDisallowedAiSource(payload.source)) {
-      errors.push("AI-generated content cannot be stored as a real platform opportunity.");
+      errors.push(
+        "AI-generated content cannot be stored as a real platform opportunity.",
+      );
     } else {
       if (!APPROVED_SOURCE_TYPES.includes(payload.source.sourceType)) {
         errors.push(
-          `Source type must be one of: ${APPROVED_SOURCE_TYPES.join(", ")}.`
+          `Source type must be one of: ${APPROVED_SOURCE_TYPES.join(", ")}.`,
         );
       }
-      if (!payload.source.sourceName || !String(payload.source.sourceName).trim()) {
+
+      if (
+        !payload.source.sourceName ||
+        !String(payload.source.sourceName).trim()
+      ) {
         errors.push("Source name is required.");
       }
+
       if (
         payload.source.sourceUrl !== undefined &&
         payload.source.sourceUrl !== null &&
@@ -106,7 +127,11 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
     }
   }
 
-  if (payload.deadline !== undefined && payload.deadline !== null && payload.deadline !== "") {
+  if (
+    payload.deadline !== undefined &&
+    payload.deadline !== null &&
+    payload.deadline !== ""
+  ) {
     if (Number.isNaN(Date.parse(payload.deadline))) {
       errors.push("Deadline must be a valid date string or null.");
     }
@@ -116,14 +141,18 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
     payload.verificationStatus !== undefined &&
     !VERIFICATION_STATUSES.includes(payload.verificationStatus)
   ) {
-    errors.push(`Invalid verificationStatus. Allowed: ${VERIFICATION_STATUSES.join(", ")}.`);
+    errors.push(
+      `Invalid verificationStatus. Allowed: ${VERIFICATION_STATUSES.join(", ")}.`,
+    );
   }
 
   if (
     payload.publicationStatus !== undefined &&
     !PUBLICATION_STATUSES.includes(payload.publicationStatus)
   ) {
-    errors.push(`Invalid publicationStatus. Allowed: ${PUBLICATION_STATUSES.join(", ")}.`);
+    errors.push(
+      `Invalid publicationStatus. Allowed: ${PUBLICATION_STATUSES.join(", ")}.`,
+    );
   }
 
   return errors;
@@ -131,7 +160,10 @@ export function validateOpportunityPayload(payload = {}, { isUpdate = false } = 
 
 function normalizeSkills(raw) {
   if (!Array.isArray(raw)) return [];
-  return [...new Set(raw.map((item) => String(item || "").trim()).filter(Boolean))];
+
+  return [
+    ...new Set(raw.map((item) => String(item || "").trim()).filter(Boolean)),
+  ];
 }
 
 function formatOpportunityDoc(docSnap) {
@@ -169,16 +201,19 @@ function formatOpportunityDoc(docSnap) {
 
 export async function createOpportunity(payload, actor = {}) {
   const errors = validateOpportunityPayload(payload, { isUpdate: false });
+
   if (errors.length > 0) {
     throw createHttpError(errors.join(" "), 400);
   }
 
   const organization = String(
-    payload.organization || payload.organizationName || payload.orgName || ""
+    payload.organization || payload.organizationName || payload.orgName || "",
   ).trim();
+
   const category = String(payload.category || payload.opportunityType || "")
     .trim()
     .toLowerCase();
+
   const applicationUrl = String(payload.applicationUrl).trim();
 
   const dedupeKey = buildOpportunityDedupeKey({
@@ -196,7 +231,7 @@ export async function createOpportunity(payload, actor = {}) {
   if (!duplicateSnap.empty) {
     throw createHttpError(
       "Duplicate opportunity detected for this title, organization, and application link.",
-      409
+      409,
     );
   }
 
@@ -204,45 +239,69 @@ export async function createOpportunity(payload, actor = {}) {
   const actorRole = actor?.role;
   const canVerify = actorRole === "admin";
 
-  // Never allow unprivileged callers to mark a record verified or published directly
   const verificationStatus =
-    canVerify && payload.verificationStatus === "verified" ? "verified" : "pending";
+    canVerify && payload.verificationStatus === "verified"
+      ? "verified"
+      : "pending";
+
   const publicationStatus =
-    verificationStatus === "verified" && payload.publicationStatus === "published"
+    verificationStatus === "verified" &&
+    payload.publicationStatus === "published"
       ? "published"
       : "draft";
 
   const skills = normalizeSkills(
-    payload.skills !== undefined ? payload.skills : payload.requiredSkills
+    payload.skills !== undefined ? payload.skills : payload.requiredSkills,
   );
 
   const docRecord = {
     title: String(payload.title).trim(),
     organization,
-    organizationId: payload.organizationId || actor?.uid || null,
+
+    // Organizations always own records under their authenticated UID.
+    // Admins may provide an organizationId when creating on another organization's behalf.
+    organizationId:
+      actorRole === "organization"
+        ? actor.uid
+        : payload.organizationId || actor?.uid || null,
+
     category,
     description: String(payload.description).trim(),
+
     eligibility:
       typeof payload.eligibility === "string"
         ? payload.eligibility.trim()
         : Array.isArray(payload.eligibility)
-        ? payload.eligibility.map((e) => String(e).trim()).filter(Boolean).join(", ")
-        : "",
+          ? payload.eligibility
+              .map((e) => String(e).trim())
+              .filter(Boolean)
+              .join(", ")
+          : "",
+
     skills,
-    location: payload.location ? String(payload.location).trim() : "Remote / Campus",
+    location: payload.location
+      ? String(payload.location).trim()
+      : "Remote / Campus",
+
     isRemote: Boolean(payload.isRemote),
+
     deadline:
       payload.deadline && String(payload.deadline).trim()
         ? new Date(payload.deadline).toISOString()
         : null,
+
     applicationUrl,
+
     source: {
       sourceType: payload.source.sourceType,
       sourceName: String(payload.source.sourceName).trim(),
-      sourceUrl: payload.source.sourceUrl ? String(payload.source.sourceUrl).trim() : null,
+      sourceUrl: payload.source.sourceUrl
+        ? String(payload.source.sourceUrl).trim()
+        : null,
       importedBy: payload.source.importedBy || actor?.uid || "system",
       importedAt: nowIso,
     },
+
     verificationStatus,
     publicationStatus,
     dedupeKey,
@@ -252,42 +311,64 @@ export async function createOpportunity(payload, actor = {}) {
 
   const docRef = await db.collection(COLLECTION_NAME).add(docRecord);
   const savedSnap = await docRef.get();
+
   return formatOpportunityDoc(savedSnap);
 }
 
-export async function updateOpportunity(opportunityId, updates = {}, actor = {}) {
+export async function updateOpportunity(
+  opportunityId,
+  updates = {},
+  actor = {},
+) {
   if (!opportunityId || !String(opportunityId).trim()) {
     throw createHttpError("Opportunity ID is required.", 400);
   }
 
   const errors = validateOpportunityPayload(updates, { isUpdate: true });
+
   if (errors.length > 0) {
     throw createHttpError(errors.join(" "), 400);
   }
 
   const docRef = db.collection(COLLECTION_NAME).doc(opportunityId);
   const existingSnap = await docRef.get();
+
   if (!existingSnap.exists) {
     throw createHttpError("Opportunity not found.", 404);
   }
 
   const current = existingSnap.data();
+
+  // Use the shared authorization helper for opportunity ownership checks.
+  if (!canEditOpportunity(actor, current)) {
+    throw createHttpError(
+      actor?.role === "organization"
+        ? "Forbidden: you can only edit opportunities owned by your organization."
+        : "Forbidden: insufficient permissions.",
+      403,
+    );
+  }
+
   const nextPatch = {};
 
-  if (updates.title !== undefined) nextPatch.title = String(updates.title).trim();
+  if (updates.title !== undefined) {
+    nextPatch.title = String(updates.title).trim();
+  }
 
   const incomingOrg =
     updates.organization !== undefined
       ? updates.organization
       : updates.organizationName !== undefined
-      ? updates.organizationName
-      : updates.orgName;
+        ? updates.organizationName
+        : updates.orgName;
+
   if (incomingOrg !== undefined) {
     nextPatch.organization = String(incomingOrg).trim();
   }
 
   const incomingCategory =
     updates.category !== undefined ? updates.category : updates.opportunityType;
+
   if (incomingCategory !== undefined) {
     nextPatch.category = String(incomingCategory).trim().toLowerCase();
   }
@@ -301,12 +382,16 @@ export async function updateOpportunity(opportunityId, updates = {}, actor = {})
       typeof updates.eligibility === "string"
         ? updates.eligibility.trim()
         : Array.isArray(updates.eligibility)
-        ? updates.eligibility.map((e) => String(e).trim()).filter(Boolean).join(", ")
-        : "";
+          ? updates.eligibility
+              .map((e) => String(e).trim())
+              .filter(Boolean)
+              .join(", ")
+          : "";
   }
 
   const incomingSkills =
     updates.skills !== undefined ? updates.skills : updates.requiredSkills;
+
   if (incomingSkills !== undefined) {
     nextPatch.skills = normalizeSkills(incomingSkills);
   }
@@ -335,16 +420,21 @@ export async function updateOpportunity(opportunityId, updates = {}, actor = {})
       ...current.source,
       sourceType: updates.source.sourceType,
       sourceName: String(updates.source.sourceName).trim(),
-      sourceUrl: updates.source.sourceUrl ? String(updates.source.sourceUrl).trim() : null,
+      sourceUrl: updates.source.sourceUrl
+        ? String(updates.source.sourceUrl).trim()
+        : null,
     };
   }
 
-  // Only admins can change verificationStatus or publish an opportunity
-  if (updates.verificationStatus !== undefined || updates.publicationStatus !== undefined) {
+  // Only administrators can change verification or publication status.
+  if (
+    updates.verificationStatus !== undefined ||
+    updates.publicationStatus !== undefined
+  ) {
     if (actor?.role !== "admin") {
       throw createHttpError(
         "Forbidden: only administrators can update verification or publication status.",
-        403
+        403,
       );
     }
 
@@ -361,7 +451,7 @@ export async function updateOpportunity(opportunityId, updates = {}, actor = {})
     if (nextPublication === "published" && nextVerification !== "verified") {
       throw createHttpError(
         "Unverified opportunities cannot be published.",
-        400
+        400,
       );
     }
 
@@ -369,12 +459,13 @@ export async function updateOpportunity(opportunityId, updates = {}, actor = {})
     nextPatch.publicationStatus = nextPublication;
   }
 
-  // Recompute dedupeKey if identifying fields changed
+  // Recompute the dedupe key if identifying fields changed.
   const mergedForKey = {
     title: nextPatch.title ?? current.title,
     organization: nextPatch.organization ?? current.organization,
     applicationUrl: nextPatch.applicationUrl ?? current.applicationUrl,
   };
+
   const nextDedupeKey = buildOpportunityDedupeKey(mergedForKey);
 
   if (nextDedupeKey !== current.dedupeKey) {
@@ -385,23 +476,27 @@ export async function updateOpportunity(opportunityId, updates = {}, actor = {})
       .get();
 
     const conflictDoc = dupSnap.docs.find((d) => d.id !== opportunityId);
+
     if (conflictDoc) {
       throw createHttpError(
         "Another opportunity already exists with this title, organization, and application link.",
-        409
+        409,
       );
     }
+
     nextPatch.dedupeKey = nextDedupeKey;
   }
 
   nextPatch.updatedAt = new Date().toISOString();
 
   await docRef.update(nextPatch);
+
   const updatedSnap = await docRef.get();
+
   return formatOpportunityDoc(updatedSnap);
 }
 
-// Public/student feed: strictly returns verified, published records matching query filters
+// Public/student feed: strictly returns verified, published records matching query filters.
 export async function listVerifiedOpportunities({
   category,
   includeExpired = false,
@@ -417,9 +512,12 @@ export async function listVerifiedOpportunities({
     .get();
 
   const results = [];
-  const normalizedCategory = category ? String(category).trim().toLowerCase() : "";
+  const normalizedCategory = category
+    ? String(category).trim().toLowerCase()
+    : "";
   const queryText = q ? String(q).trim().toLowerCase() : "";
   const remoteFilter = remote ? String(remote).trim().toLowerCase() : "";
+
   const deadlineCutoffMs =
     deadlineBefore && !Number.isNaN(Date.parse(deadlineBefore))
       ? Date.parse(deadlineBefore)
@@ -428,8 +526,10 @@ export async function listVerifiedOpportunities({
   snapshot.forEach((docSnap) => {
     const formatted = formatOpportunityDoc(docSnap);
 
-    // Double-check guards so unverified or unpublished records never leak
-    if (formatted.verificationStatus !== "verified" || formatted.publicationStatus !== "published") {
+    if (
+      formatted.verificationStatus !== "verified" ||
+      formatted.publicationStatus !== "published"
+    ) {
       return;
     }
 
@@ -448,13 +548,16 @@ export async function listVerifiedOpportunities({
     if (remoteFilter === "true" && !formatted.isRemote) {
       return;
     }
+
     if (remoteFilter === "false" && formatted.isRemote) {
       return;
     }
 
     if (deadlineCutoffMs !== null) {
       if (!formatted.deadline) return;
+
       const oppDeadlineMs = Date.parse(formatted.deadline);
+
       if (Number.isNaN(oppDeadlineMs) || oppDeadlineMs > deadlineCutoffMs) {
         return;
       }
@@ -483,17 +586,26 @@ export async function listVerifiedOpportunities({
   });
 
   if (sort === "title") {
-    results.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+    results.sort((a, b) =>
+      String(a.title || "").localeCompare(String(b.title || "")),
+    );
   } else if (sort === "deadline") {
     results.sort((a, b) => {
-      const aTime = a.deadline ? Date.parse(a.deadline) : Number.POSITIVE_INFINITY;
-      const bTime = b.deadline ? Date.parse(b.deadline) : Number.POSITIVE_INFINITY;
+      const aTime = a.deadline
+        ? Date.parse(a.deadline)
+        : Number.POSITIVE_INFINITY;
+
+      const bTime = b.deadline
+        ? Date.parse(b.deadline)
+        : Number.POSITIVE_INFINITY;
+
       return aTime - bTime;
     });
   } else if (sort === "newest") {
     results.sort((a, b) => {
       const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
       const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+
       return bTime - aTime;
     });
   }
@@ -501,19 +613,27 @@ export async function listVerifiedOpportunities({
   return results;
 }
 
-// Public/student detail lookup: returns verified & published record (including expired flag for UI banner)
+// Public/student detail lookup: returns verified and published record.
 export async function getVerifiedOpportunityById(opportunityId) {
   if (!opportunityId || !String(opportunityId).trim()) {
     throw createHttpError("Opportunity ID is required.", 400);
   }
 
-  const docSnap = await db.collection(COLLECTION_NAME).doc(String(opportunityId).trim()).get();
+  const docSnap = await db
+    .collection(COLLECTION_NAME)
+    .doc(String(opportunityId).trim())
+    .get();
+
   if (!docSnap.exists) {
     return null;
   }
 
   const formatted = formatOpportunityDoc(docSnap);
-  if (formatted.verificationStatus !== "verified" || formatted.publicationStatus !== "published") {
+
+  if (
+    formatted.verificationStatus !== "verified" ||
+    formatted.publicationStatus !== "published"
+  ) {
     return null;
   }
 
