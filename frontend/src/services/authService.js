@@ -1,7 +1,6 @@
-
 /**
  * Authentication Service
- * Handles user registration, sign in, logout, and token persistence.
+ * Handles user registration, sign in, logout, password reset, and token persistence.
  */
 
 import {
@@ -97,11 +96,14 @@ export async function loginUser(email, password, rememberMe = false) {
 }
 
 /**
- * Sends a password reset email
+ * Sends a password reset email via Firebase Auth
  * @param {string} email
  */
 export async function resetPassword(email) {
-  await sendPasswordResetEmail(auth, email);
+  if (!email || typeof email !== 'string' || !email.trim()) {
+    throw new Error('A valid account email is required to send a password reset link.');
+  }
+  await sendPasswordResetEmail(auth, email.trim());
 }
 
 /**
