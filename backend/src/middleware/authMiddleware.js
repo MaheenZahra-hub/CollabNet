@@ -1,27 +1,44 @@
 /**
  * @file authMiddleware.js
- * @description Verifies incoming Firebase JWT Bearer tokens from the Authorization header.
+ * @description Verifies Firebase ID tokens and rejects revoked sessions.
  * ES Module compatible ("type": "module").
  */
 
-import { auth } from '../config/firebaseAdmin.js';
+import { auth } from "../config/firebaseAdmin.js";
 
 export default async function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization;
 
   // Expect: Bearer <FIREBASE_ID_TOKEN>
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized: No token provided.' });
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({
+      error: "Unauthorized: No token provided.",
+    });
   }
 
-  const idToken = authHeader.split('Bearer ')[1];
+  const idToken = authHeader.slice(7).trim();
+
+  if (!idToken) {
+    return res.status(401).json({
+      error: "Unauthorized: No token provided.",
+    });
+  }
 
   try {
-    const decodedToken = await auth.verifyIdToken(idToken);
-    req.user = decodedToken; // Attaches uid, email, and custom claims to req
-    next();
+    // Verify signature, expiration, and revocation status.
+    const decodedToken = await auth.verifyIdToken(idToken, true);
+
+    req.user = decodedToken;
+
+    return next();
   } catch (error) {
-    console.error('Token verification error:', error.message);
-    return res.status(401).json({ error: 'Unauthorized: Invalid or expired token.' });
+    // Do not log tokens or complete error details.
+    console.error("Firebase token verification failed:", {
+      code: error?.code || "unknown",
+    });
+
+    return res.status(401).json({
+      error: "Unauthorized: Invalid, expired, or revoked token.",
+    });
   }
 }
