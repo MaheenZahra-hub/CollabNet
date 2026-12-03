@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   collection,
@@ -17,55 +17,67 @@ import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 
+function getSafeNotificationLink(rawLink) {
+  if (typeof rawLink !== 'string') return '/student/notifications';
+  const trimmed = rawLink.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return '/student/notifications';
+  }
+  return trimmed;
+}
+
 export default function StudentNotifications() {
   const { user, currentUser } = useAuth();
   const activeUser = user || currentUser;
 
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [markingAll, setMarkingAll] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-
-    async function loadNotifications() {
-      if (!activeUser?.uid) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        setLoading(true);
-        const q = query(
-          collection(db, 'notifications'),
-          where('recipientUid', '==', activeUser.uid)
-        );
-        const snap = await getDocs(q);
-        if (!mounted) return;
-
-        const items = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => {
-            const aSec = a.createdAt?.seconds || 0;
-            const bSec = b.createdAt?.seconds || 0;
-            return bSec - aSec;
-          });
-
-        setNotifications(items);
-      } catch (err) {
-        console.error('Failed to load notifications:', err);
-      } finally {
-        if (mounted) setLoading(false);
-      }
+  const loadNotifications = useCallback(async () => {
+    if (!activeUser?.uid) {
+      setLoading(false);
+      return;
     }
 
-    loadNotifications();
+    try {
+      setLoading(true);
+      setLoadError('');
+      const q = query(
+        collection(db, 'notifications'),
+        where('recipientUid', '==', activeUser.uid)
+      );
+      const snap = await getDocs(q);
+
+      const items = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => {
+          const aSec = a.createdAt?.seconds || 0;
+          const bSec = b.createdAt?.seconds || 0;
+          return bSec - aSec;
+        });
+
+      setNotifications(items);
+    } catch (err) {
+      console.error('Failed to load notifications:', err);
+      setLoadError('Unable to load your notifications right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeUser?.uid]);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      if (mounted) await loadNotifications();
+    })();
     return () => {
       mounted = false;
     };
-  }, [activeUser?.uid]);
+  }, [loadNotifications]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
@@ -79,12 +91,20 @@ export default function StudentNotifications() {
       if (activeTab === 'unread' && item.isRead) return false;
       if (
         activeTab === 'invitations' &&
-        item.type !== 'invitation' &&
-        item.type !== 'invitation_accepted'
+        !['invitation', 'invitation_accepted', 'team_invite', 'invite_response'].includes(item.type)
       ) {
         return false;
       }
-      if (activeTab === 'opportunities' && item.type !== 'opportunity_match') {
+      if (
+        activeTab === 'projects' &&
+        !['task_assigned', 'project_update'].includes(item.type)
+      ) {
+        return false;
+      }
+      if (
+        activeTab === 'opportunities' &&
+        !['opportunity_match', 'opportunity_deadline', 'roadmap_reminder'].includes(item.type)
+      ) {
         return false;
       }
 
@@ -140,7 +160,8 @@ export default function StudentNotifications() {
     { id: 'all', label: 'All Alerts', count: notifications.length },
     { id: 'unread', label: 'Unread', count: unreadCount },
     { id: 'invitations', label: 'Team Invites' },
-    { id: 'opportunities', label: 'Opportunity Matches' },
+    { id: 'projects', label: 'Project Tasks' },
+    { id: 'opportunities', label: 'Roadmaps & Deadlines' },
   ];
 
   return (
@@ -152,19 +173,37 @@ export default function StudentNotifications() {
           sectionLabel="WORKSPACE ACTIVITY & ALERTS"
           currentPage="Notifications"
           title="Notifications"
-          description="Track team invitations, project updates, and matched campus opportunities in one place."
+          description="Track team invitations, project updates, roadmap reminders, and opportunity alerts."
           action={
-            unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                disabled={markingAll}
-                className="sd-hero-cta-primary sd-focusable"
-                style={{ border: 'none', cursor: markingAll ? 'not-allowed' : 'pointer' }}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Link
+                to="/student/settings"
+                className="sd-focusable"
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #CBD5E1',
+                  backgroundColor: '#FFFFFF',
+                  color: '#334155',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                }}
               >
-                <span>{markingAll ? 'Updating...' : `Mark All Read (${unreadCount})`}</span>
-              </button>
-            ) : null
+                Notification Preferences
+              </Link>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  disabled={markingAll}
+                  className="sd-hero-cta-primary sd-focusable"
+                  style={{ border: 'none', cursor: markingAll ? 'not-allowed' : 'pointer' }}
+                >
+                  <span>{markingAll ? 'Updating...' : `Mark All Read (${unreadCount})`}</span>
+                </button>
+              )}
+            </div>
           }
         />
 
@@ -179,6 +218,42 @@ export default function StudentNotifications() {
 
         {loading ? (
           <SubPageGridSkeleton count={4} />
+        ) : loadError ? (
+          <div
+            role="alert"
+            className="sd-card"
+            style={{
+              padding: '24px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '16px',
+              flexWrap: 'wrap',
+              borderColor: '#FECDD3',
+              backgroundColor: '#FFF1F2',
+            }}
+          >
+            <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#9F1239' }}>
+              {loadError}
+            </span>
+            <button
+              type="button"
+              onClick={loadNotifications}
+              className="sd-focusable"
+              style={{
+                padding: '8px 14px',
+                borderRadius: '8px',
+                border: '1px solid #FDA4AF',
+                backgroundColor: '#FFFFFF',
+                color: '#9F1239',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Retry
+            </button>
+          </div>
         ) : filteredNotifications.length === 0 ? (
           <SubPageEmptyState
             title={
@@ -209,51 +284,52 @@ export default function StudentNotifications() {
             aria-label="Notifications list"
             style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
           >
-            {filteredNotifications.map((item) => (
-              <article
-                key={item.id}
-                className="sd-card"
-                style={{
-                  padding: '18px 20px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '16px',
-                  flexWrap: 'wrap',
-                  backgroundColor: item.isRead ? '#FFFFFF' : '#EFF6FF',
-                  borderColor: item.isRead ? 'var(--border)' : '#BFDBFE',
-                }}
-              >
-                <div style={{ flex: 1, minWidth: '240px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                    {!item.isRead && (
-                      <span
-                        aria-label="Unread"
-                        style={{
-                          width: '8px',
-                          height: '8px',
-                          borderRadius: '50%',
-                          backgroundColor: '#2563EB',
-                          flexShrink: 0,
-                        }}
-                      />
-                    )}
-                    <h2 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: '#0F172A' }}>
-                      {item.title || 'Workspace Update'}
-                    </h2>
-                    <span style={{ fontSize: '11.5px', color: '#64748B' }}>
-                      · {formatTimestamp(item.createdAt)}
-                    </span>
+            {filteredNotifications.map((item) => {
+              const safeLink = getSafeNotificationLink(item.link);
+              return (
+                <article
+                  key={item.id}
+                  className="sd-card"
+                  style={{
+                    padding: '18px 20px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '16px',
+                    flexWrap: 'wrap',
+                    backgroundColor: item.isRead ? '#FFFFFF' : '#EFF6FF',
+                    borderColor: item.isRead ? 'var(--border)' : '#BFDBFE',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: '240px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                      {!item.isRead && (
+                        <span
+                          aria-label="Unread"
+                          style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            backgroundColor: '#2563EB',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <h2 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: '#0F172A' }}>
+                        {item.title || 'Workspace Update'}
+                      </h2>
+                      <span style={{ fontSize: '11.5px', color: '#64748B' }}>
+                        · {formatTimestamp(item.createdAt)}
+                      </span>
+                    </div>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.55 }}>
+                      {item.body}
+                    </p>
                   </div>
-                  <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.55 }}>
-                    {item.body}
-                  </p>
-                </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {item.link && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <Link
-                      to={item.link}
+                      to={safeLink}
                       onClick={() => {
                         if (!item.isRead) handleMarkAsRead(item.id);
                       }}
@@ -270,30 +346,30 @@ export default function StudentNotifications() {
                     >
                       Open →
                     </Link>
-                  )}
 
-                  {!item.isRead && (
-                    <button
-                      type="button"
-                      onClick={() => handleMarkAsRead(item.id)}
-                      className="sd-focusable"
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '9px',
-                        border: '1px solid #CBD5E1',
-                        backgroundColor: '#FFFFFF',
-                        color: '#334155',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Mark Read
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))}
+                    {!item.isRead && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkAsRead(item.id)}
+                        className="sd-focusable"
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '9px',
+                          border: '1px solid #CBD5E1',
+                          backgroundColor: '#FFFFFF',
+                          color: '#334155',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Mark Read
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </section>
         )}
       </main>

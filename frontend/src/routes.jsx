@@ -1,9 +1,3 @@
-/**
- * @file routes.jsx
- * @description Centralized React Router configuration.
- * Maps public auth routes, unified role-based onboarding, and protected Student/Organization workspaces.
- */
-
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import RoleBasedRoute from './components/layout/RoleBasedRoute';
@@ -24,6 +18,7 @@ import SharedPortfolio from './features/student/pages/SharedPortfolio';
 import StudentDashboard from './features/student/pages/StudentDashboard';
 import OrgDashboard from './features/organization/pages/OrgDashboard';
 import CareerRoadmap from './features/ai-hub/pages/CareerRoadmap';
+import OpportunityEngine from './features/ai-hub/pages/OpportunityEngine';
 import StudentProfile from './features/student/pages/StudentProfile';
 import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
@@ -34,6 +29,8 @@ import MyProjects from './features/student/pages/MyProjects';
 import MyTeams from './features/student/pages/MyTeams';
 import OpportunityFeed from './features/student/pages/OpportunityFeed';
 import OpportunityDetail from './features/student/pages/OpportunityDetail';
+import SavedOpportunities from './features/student/pages/SavedOpportunities';
+import ApplicationTracking from './features/student/pages/ApplicationTracking';
 import StudentNotifications from './features/student/pages/StudentNotifications';
 import StudentSettings from './features/student/pages/StudentSettings';
 import OrganizationOpportunities from './features/organization/pages/OrganizationOpportunities';
@@ -78,6 +75,8 @@ export default function AppRoutes() {
             <Route path="/student/applications" element={<MyTeams />} />
             <Route path="/student/opportunities" element={<OpportunityFeed />} />
             <Route path="/student/opportunities/:id" element={<OpportunityDetail />} />
+            <Route path="/student/saved-opportunities" element={<SavedOpportunities />} />
+            <Route path="/student/application-tracker" element={<ApplicationTracking />} />
             <Route path="/student/notifications" element={<StudentNotifications />} />
             <Route path="/student/settings" element={<StudentSettings />} />
 
@@ -92,6 +91,10 @@ export default function AppRoutes() {
             {/* AI Career Roadmap (both short and descriptive paths) */}
             <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
             <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+
+            {/* AI Opportunity Engine */}
+            <Route path="/ai-hub/opportunities" element={<OpportunityEngine />} />
+            <Route path="/ai-hub/opportunity-engine" element={<OpportunityEngine />} />
 
             {/* AI Portfolio Builder (both short and descriptive paths) */}
             <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
