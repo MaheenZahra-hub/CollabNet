@@ -390,7 +390,9 @@ export default function TeammateDiscovery() {
       </main>
 
       <InviteMemberModal
+        key={inviteTarget ? `discovery-${inviteTarget.uid || inviteTarget.id}` : 'discovery-closed'}
         isOpen={Boolean(inviteTarget)}
+        recipient={inviteTarget}
         onClose={() => setInviteTarget(null)}
         onSubmit={handleSendInvite}
       />

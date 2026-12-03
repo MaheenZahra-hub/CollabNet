@@ -10,6 +10,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
     function isStudent() {
       return isSignedIn() && request.auth.token.role == 'student';
     }
@@ -33,9 +37,100 @@ service cloud.firestore {
         && (!('showContactInfo' in privacy) || privacy.showContactInfo is bool);
     }
 
+    function isStudentProjectOwner(data) {
+      return isStudent()
+        && data.ownerId == request.auth.uid
+        && (!('ownerUid' in data) || data.ownerUid == request.auth.uid);
+    }
+
+    function isProjectCollaborator(projectId) {
+      let projectPath = /databases/$(database)/documents/studentProjects/$(projectId);
+      return isStudent()
+        && exists(projectPath)
+        && (
+          get(projectPath).data.ownerId == request.auth.uid
+          || (
+            'members' in get(projectPath).data
+            && get(projectPath).data.members is list
+            && get(projectPath).data.members.hasAny([request.auth.uid])
+          )
+        );
+    }
+
+    function isTeamMember(data) {
+      return isStudent()
+        && 'memberIds' in data
+        && data.memberIds is list
+        && data.memberIds.hasAny([request.auth.uid]);
+    }
+
+    function hasCanonicalInvitationIdentity(data) {
+      return 'fromUid' in data
+        && data.fromUid is string
+        && data.fromUid.size() > 0
+        && 'toUid' in data
+        && data.toUid is string
+        && data.toUid.size() > 0
+        && data.fromUid != data.toUid
+        && (!('senderUid' in data) || data.senderUid == data.fromUid)
+        && (!('recipientUid' in data) || data.recipientUid == data.toUid);
+    }
+
+    function isValidInvitationRecipient(data) {
+      let recipientPath = /databases/$(database)/documents/students/$(data.toUid);
+      return exists(recipientPath)
+        && get(recipientPath).data.role == 'student';
+    }
+
+    function isInvitationParticipant(data) {
+      return isStudent()
+        && hasCanonicalInvitationIdentity(data)
+        && (
+          data.fromUid == request.auth.uid
+          || data.toUid == request.auth.uid
+        );
+    }
+
+    function isInvitationRecipient(data) {
+      return isStudent()
+        && hasCanonicalInvitationIdentity(data)
+        && data.toUid == request.auth.uid;
+    }
+
+    function isValidInvitationNotification(notificationId) {
+      let invitationPath = /databases/$(database)/documents/teamInvites/$(request.resource.data.invitationId);
+      return request.resource.data.invitationId == notificationId
+        && request.resource.data.keys().hasOnly([
+          'invitationId',
+          'recipientUid',
+          'actorUid',
+          'type',
+          'title',
+          'body',
+          'link',
+          'isRead',
+          'schemaVersion',
+          'createdAt'
+        ])
+        && existsAfter(invitationPath)
+        && hasCanonicalInvitationIdentity(getAfter(invitationPath).data)
+        && getAfter(invitationPath).data.fromUid == request.auth.uid
+        && getAfter(invitationPath).data.toUid == request.resource.data.recipientUid
+        && getAfter(invitationPath).data.status == 'pending'
+        && request.resource.data.actorUid == getAfter(invitationPath).data.fromUid
+        && request.resource.data.type == 'invitation'
+        && request.resource.data.title == 'New Collaboration Invitation'
+        && request.resource.data.body == 'You have a new collaboration invitation.'
+        && request.resource.data.link == '/my-teams'
+        && request.resource.data.isRead == false
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.createdAt == request.time;
+    }
+
     // Hardened Student Profile & Onboarding Rules
     match /students/{userId} {
-      allow read: if isSignedIn();
+      allow get: if isOwner(userId);
+      allow list: if false;
 
       allow create, update: if isOwner(userId)
         && isStudent()
@@ -66,8 +161,12 @@ service cloud.firestore {
 
       // Student Portfolio Showcase items subcollection
       match /portfolioItems/{itemId} {
-        allow read: if isSignedIn();
+        allow read: if isOwner(userId);
         allow create, update, delete: if isOwner(userId);
+      }
+
+      match /savedOpportunities/{opportunityId} {
+        allow read, create, update, delete: if isOwner(userId);
       }
     }
 
@@ -80,25 +179,158 @@ service cloud.firestore {
 
     // Student-owned career roadmaps & cached progress
     match /careerRoadmaps/{roadmapId} {
-      allow read: if isSignedIn() && resource.data.studentUid == request.auth.uid;
-      allow create: if isSignedIn()
+      allow read: if isStudent() && resource.data.studentUid == request.auth.uid;
+      allow create: if isStudent()
         && request.resource.data.studentUid == request.auth.uid
         && request.resource.data.roadmap is map;
-      allow update: if isSignedIn()
+      allow update: if isStudent()
         && resource.data.studentUid == request.auth.uid
         && request.resource.data.studentUid == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.studentUid == request.auth.uid;
+      allow delete: if isStudent() && resource.data.studentUid == request.auth.uid;
+    }
+
+    // Client-created ecosystem roadmaps and progress are limited to their student owner.
+    match /career_roadmaps/{roadmapId} {
+      allow read: if isStudent() && resource.data.ownerStudentUid == request.auth.uid;
+      allow create: if isStudent()
+        && request.resource.data.ownerStudentUid == request.auth.uid
+        && request.resource.data.createdByUid == request.auth.uid;
+      allow update: if isStudent()
+        && resource.data.ownerStudentUid == request.auth.uid
+        && request.resource.data.ownerStudentUid == request.auth.uid
+        && request.resource.data.createdByUid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /roadmap_progress/{progressId} {
+      allow read: if isStudent() && resource.data.studentUid == request.auth.uid;
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.roadmapId is string;
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.roadmapId == resource.data.roadmapId;
+      allow delete: if false;
     }
 
     // Owner-managed student portfolios (Issue 7.1)
     match /portfolios/{userId} {
-      allow read, create, update: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.studentUid == userId;
       allow delete: if false;
     }
 
-    // Temporary dev fallback for other collections
-    match /{document=**} {
-      allow read, write: if isSignedIn() && request.time < timestamp.date(2027, 1, 1);
+    match /portfolio_projects/{projectId} {
+      allow read: if isStudent() && resource.data.studentUid == request.auth.uid;
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /saved_opportunities/{savedOpportunityId} {
+      allow read: if isStudent() && resource.data.studentUid == request.auth.uid;
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.opportunityId == resource.data.opportunityId;
+      allow delete: if isStudent() && resource.data.studentUid == request.auth.uid;
+    }
+
+    // Student collaboration records authorize reads and writes by their recorded owner/member.
+    match /studentProjects/{projectId} {
+      allow read: if isStudentProjectOwner(resource.data);
+      allow create: if isStudentProjectOwner(request.resource.data);
+      allow update: if isStudentProjectOwner(resource.data)
+        && isStudentProjectOwner(request.resource.data);
+      allow delete: if isStudentProjectOwner(resource.data);
+    }
+
+    match /studentTeams/{teamId} {
+      allow read: if isTeamMember(resource.data);
+      allow create: if isStudent()
+        && request.resource.data.leadUid == request.auth.uid
+        && 'memberIds' in request.resource.data
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.hasAny([request.auth.uid]);
+      allow update: if isStudent()
+        && resource.data.leadUid == request.auth.uid
+        && request.resource.data.leadUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['charter', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /team_memberships/{membershipId} {
+      allow read: if isStudent() && resource.data.studentUid == request.auth.uid;
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.role == 'lead'
+        && request.resource.data.teamId is string
+        && existsAfter(/databases/$(database)/documents/studentTeams/$(request.resource.data.teamId))
+        && getAfter(/databases/$(database)/documents/studentTeams/$(request.resource.data.teamId)).data.leadUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /project_tasks/{taskId} {
+      allow read: if isProjectCollaborator(resource.data.projectId);
+      allow create: if isStudent()
+        && request.resource.data.createdByUid == request.auth.uid
+        && isProjectCollaborator(request.resource.data.projectId);
+      allow update, delete: if false;
+    }
+
+    match /teamInvites/{inviteId} {
+      allow read: if isInvitationParticipant(resource.data);
+      allow create: if isStudent()
+        && hasCanonicalInvitationIdentity(request.resource.data)
+        && request.resource.data.fromUid == request.auth.uid
+        && isValidInvitationRecipient(request.resource.data)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fromName is string
+        && request.resource.data.teamName is string
+        && request.resource.data.role is string
+        && request.resource.data.createdAt == request.time;
+      allow update: if hasCanonicalInvitationIdentity(resource.data)
+        && isInvitationRecipient(resource.data)
+        && resource.data.status == 'pending'
+        && hasCanonicalInvitationIdentity(request.resource.data)
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt', 'updatedAt'])
+        && request.resource.data.respondedAt == request.time
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isStudent() && resource.data.recipientUid == request.auth.uid;
+      allow create: if isStudent()
+        && isValidInvitationNotification(notificationId)
+        && request.resource.data.recipientUid != request.auth.uid;
+      allow update: if isStudent()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead is bool;
+      allow delete: if false;
+    }
+
+    // Organization profiles and applications are written only by trusted backend services.
+    match /organizations/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /organizationApplications/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
     }
   }
 }

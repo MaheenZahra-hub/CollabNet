@@ -99,7 +99,7 @@ export default function Login() {
     } else if (status === 'pending') {
       navigate('/pending-approval', { replace: true });
     } else if (status === 'needs_changes' || status === 'rejected') {
-      navigate('/register-org', { replace: true });
+      navigate('/pending-approval', { replace: true });
     } else if (status === 'suspended') {
       setError('Your organization account is suspended. Contact an administrator for assistance.');
     } else {
@@ -131,7 +131,7 @@ export default function Login() {
   } else if (status === 'pending') {
     navigate('/pending-approval', { replace: true });
   } else if (status === 'needs_changes' || status === 'rejected') {
-    navigate('/register-org', { replace: true });
+    navigate('/pending-approval', { replace: true });
   } else if (status === 'suspended') {
     setError('Your organization account is suspended. Contact an administrator for assistance.');
   } else {

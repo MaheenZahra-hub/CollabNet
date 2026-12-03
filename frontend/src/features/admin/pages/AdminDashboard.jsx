@@ -24,6 +24,15 @@ const sectionTitles = {
 };
 
 const errorMessage = (error, fallback) => error?.response?.data?.error || error?.message || fallback;
+const safeWebUrl = (value) => {
+  if (typeof value !== 'string' || !value.trim()) return '';
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
+};
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -263,8 +272,35 @@ export default function AdminDashboard() {
     if (detail.loading) return <div className="ad-detail-panel"><p>Loading details...</p></div>;
     const data = detail.data;
     if (detail.type === 'organization') {
-      const profile = data.profile || data.application?.profile || {};
-      const status = data.verificationStatus || data.application?.status || 'pending';
+      const application = data.application || {};
+      const profile = application.profile || data.profile || {};
+      const status = application.status || data.verificationStatus || 'pending';
+      const socialLinks = profile.socialLinks || {};
+      const organizationFields = [
+        ['Organization name', profile.organizationName],
+        ['Category', profile.category],
+        ['University / institution', profile.university],
+        ['Official contact email', profile.contactEmail],
+        ['Contact person', profile.contactPersonName],
+        ['Contact role', profile.contactPersonRole],
+        ['Phone', profile.contactPhone],
+        ['City', profile.city],
+        ['Country', profile.country],
+        ['Address', profile.address],
+        ['Website', socialLinks.website || profile.website],
+        ['LinkedIn', socialLinks.linkedin],
+        ['Instagram', socialLinks.instagram],
+        ['Portfolio', socialLinks.portfolioUrl],
+        ['GitHub', socialLinks.githubUrl],
+        ['Tagline', profile.tagline],
+        ['About / mission', profile.about],
+        ['Objectives', profile.objectives],
+        ['Industry / domain', profile.industry],
+        ['Focus areas', Array.isArray(profile.focusAreas) ? profile.focusAreas.join(', ') : ''],
+        ['Logo URL', profile.logoUrl],
+        ['Verification evidence URL', socialLinks.verificationUrl || profile.verificationUrl],
+        ['Placeholder icon', profile.avatarIcon],
+      ];
       const historyEntries = Array.isArray(organizationHistory)
         ? [...organizationHistory].reverse()
         : [];
@@ -288,11 +324,24 @@ export default function AdminDashboard() {
           <h2>{profile.organizationName || 'Organization'}</h2>
           <StatusBadge status={status} disabled={data.accountDisabled} />
           <dl className="ad-detail-grid">
-            <div><dt>UID</dt><dd>{data.uid}</dd></div><div><dt>Contact</dt><dd>{profile.contactEmail || '-'}</dd></div>
-            <div><dt>University</dt><dd>{profile.university || '-'}</dd></div><div><dt>Category</dt><dd>{profile.category || '-'}</dd></div>
-            <div><dt>Website</dt><dd>{profile.website || profile.socialLinks?.website || '-'}</dd></div><div><dt>Tagline</dt><dd>{profile.tagline || '-'}</dd></div>
-            <div className="ad-detail-wide"><dt>About</dt><dd>{profile.about || '-'}</dd></div>
-            <div className="ad-detail-wide"><dt>Focus areas</dt><dd>{Array.isArray(profile.focusAreas) ? profile.focusAreas.join(', ') || '-' : '-'}</dd></div>
+            <div><dt>UID</dt><dd>{data.uid}</dd></div>
+            {organizationFields.map(([label, value]) => {
+              const externalUrl = safeWebUrl(value);
+              return (
+                <div key={label} className={['About / mission', 'Objectives'].includes(label) ? 'ad-detail-wide' : undefined}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {externalUrl
+                      ? <a href={externalUrl} target="_blank" rel="noreferrer">{String(value)}</a>
+                      : value || '-'}
+                  </dd>
+                </div>
+              );
+            })}
+            <div className="ad-detail-wide">
+              <dt>Latest administrator note</dt>
+              <dd>{application.changesRequestedReason || application.decisionReason || '-'}</dd>
+            </div>
           </dl>
           <div className="ad-detail-actions">
             {status === 'pending' || status === 'needs_changes' ? <>
@@ -418,6 +467,7 @@ export default function AdminDashboard() {
         title={confirm?.title || 'Confirm action'}
         description="This action will be recorded in the administrative audit log."
         tone={confirm?.action === 'approve' || confirm?.action === 'reinstate' || confirm?.action === 'reactivate' ? 'primary' : 'danger'}
+        requireReason={confirm?.type === 'organization' && confirm?.action === 'request_changes'}
         onClose={() => {
           if (submitting) return;
           setConfirm(null);
