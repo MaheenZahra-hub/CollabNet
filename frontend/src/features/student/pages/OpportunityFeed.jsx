@@ -10,6 +10,7 @@ import {
   toggleSaveOpportunity,
 } from '../../../services/eventService';
 import { fetchVerifiedOpportunities } from '../../../services/opportunityService';
+import { fetchOpportunityRecommendations } from '../../../services/aiService';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
@@ -70,6 +71,7 @@ export default function OpportunityFeed() {
   const activeUser = user || currentUser;
 
   const [opportunities, setOpportunities] = useState([]);
+  const [aiRecommendationsById, setAiRecommendationsById] = useState({});
   const [savedIds, setSavedIds] = useState([]);
   const [appliedIds, setAppliedIds] = useState([]);
   const [studentSkills, setStudentSkills] = useState([]);
@@ -93,11 +95,12 @@ export default function OpportunityFeed() {
       setLoading(true);
       setError('');
 
-      const [apiResult, legacyResult, saved, profile] = await Promise.allSettled([
+      const [apiResult, legacyResult, saved, profile, aiResult] = await Promise.allSettled([
         fetchVerifiedOpportunities({ includeExpired: true }),
         getOpportunitiesFeed(),
         activeUser?.uid ? getSavedOpportunityIds(activeUser.uid) : Promise.resolve([]),
         activeUser?.uid ? getStudentFirestoreDoc(activeUser.uid) : Promise.resolve(null),
+        activeUser?.uid ? fetchOpportunityRecommendations({ limit: 20 }) : Promise.resolve(null),
       ]);
 
       const apiOpps = apiResult.status === 'fulfilled' && Array.isArray(apiResult.value) ? apiResult.value : [];
@@ -122,15 +125,22 @@ export default function OpportunityFeed() {
         }
       }
 
-      const finalItems =
-        deduped.length === 0 && USE_TEMP_MOCK_OPPORTUNITIES
-          ? TEMP_MOCK_OPPORTUNITIES.map((item) => ({
-              ...item,
-              isExpired: isRecordExpired(item),
-            }))
-          : deduped;
+      const recMap = {};
+      const aiPayload = aiResult.status === 'fulfilled' ? aiResult.value : null;
+      const aiList = Array.isArray(aiPayload?.recommendations)
+        ? aiPayload.recommendations
+        : Array.isArray(aiPayload)
+        ? aiPayload
+        : [];
+      for (const rec of aiList) {
+        const recId = rec?.opportunityId ?? rec?.id;
+        if (recId !== undefined && recId !== null) {
+          recMap[String(recId)] = rec;
+        }
+      }
 
-      setOpportunities(finalItems);
+      setOpportunities(deduped);
+      setAiRecommendationsById(recMap);
       setSavedIds(saved.status === 'fulfilled' && Array.isArray(saved.value) ? saved.value : []);
 
       const profileData = profile.status === 'fulfilled' ? profile.value : null;
@@ -226,12 +236,27 @@ export default function OpportunityFeed() {
           : Array.isArray(opp.skills)
           ? opp.skills
           : [];
-      const matchedSkills = reqSkills
+      const fallbackMatched = reqSkills
         .map((s) => String(s).toLowerCase())
         .filter((s) => studentSkills.includes(s));
-      return { ...opp, skills: reqSkills, matchedSkills };
+
+      const aiRec = aiRecommendationsById[String(opp.id)] || null;
+      const aiMatched = Array.isArray(aiRec?.matchedSkills)
+        ? aiRec.matchedSkills.map((s) => String(s).toLowerCase())
+        : [];
+      const matchedSkills = aiMatched.length > 0 ? aiMatched : fallbackMatched;
+
+      return {
+        ...opp,
+        skills: reqSkills,
+        matchedSkills,
+        aiFitScore: typeof aiRec?.fitScore === 'number' ? aiRec.fitScore : null,
+        aiMatchedSkills: Array.isArray(aiRec?.matchedSkills) ? aiRec.matchedSkills : [],
+        aiSkillGaps: Array.isArray(aiRec?.skillGaps) ? aiRec.skillGaps : [],
+        aiExplanation: typeof aiRec?.explanation === 'string' ? aiRec.explanation : '',
+      };
     });
-  }, [visiblePool, studentSkills]);
+  }, [visiblePool, studentSkills, aiRecommendationsById]);
 
   const filteredOpportunities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -274,7 +299,12 @@ export default function OpportunityFeed() {
         );
       })
       .sort((a, b) => {
-        if (sortBy === 'recommended') return b.matchedSkills.length - a.matchedSkills.length;
+        if (sortBy === 'recommended') {
+          const scoreA = a.aiFitScore ?? a.matchedSkills.length * 20;
+          const scoreB = b.aiFitScore ?? b.matchedSkills.length * 20;
+          if (scoreB !== scoreA) return scoreB - scoreA;
+          return b.matchedSkills.length - a.matchedSkills.length;
+        }
         if (sortBy === 'deadline') return getDeadlineTimestamp(a) - getDeadlineTimestamp(b);
         if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
         return 0;

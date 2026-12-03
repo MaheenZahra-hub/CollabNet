@@ -24,6 +24,7 @@ import SharedPortfolio from './features/student/pages/SharedPortfolio';
 import StudentDashboard from './features/student/pages/StudentDashboard';
 import OrgDashboard from './features/organization/pages/OrgDashboard';
 import CareerRoadmap from './features/ai-hub/pages/CareerRoadmap';
+import OpportunityEngine from './features/ai-hub/pages/OpportunityEngine';
 import StudentProfile from './features/student/pages/StudentProfile';
 import StudentPortfolio from './features/student/pages/StudentPortfolio';
 import TeammateDiscovery from './features/student/pages/TeammateDiscovery';
@@ -92,6 +93,10 @@ export default function AppRoutes() {
             {/* AI Career Roadmap (both short and descriptive paths) */}
             <Route path="/ai-hub/roadmap" element={<CareerRoadmap />} />
             <Route path="/ai-hub/career-roadmap" element={<CareerRoadmap />} />
+
+            {/* AI Opportunity Engine */}
+            <Route path="/ai-hub/opportunities" element={<OpportunityEngine />} />
+            <Route path="/ai-hub/opportunity-engine" element={<OpportunityEngine />} />
 
             {/* AI Portfolio Builder (both short and descriptive paths) */}
             <Route path="/ai-hub/portfolio" element={<PortfolioBuilder />} />
