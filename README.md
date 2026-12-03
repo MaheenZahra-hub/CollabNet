@@ -1,24 +1,143 @@
-# CollabNet Update
+# CollabNet
 
-Collaborators:
-- Maheen Zahra
-- Meerab Nadeem
-- Roya Haroon
+CollabNet is a full-stack student, organization, and administration collaboration platform built with React, Vite, Tailwind CSS, Node.js/Express, Firebase, and Gemini AI. It supports role-based authentication, university domain verification, opportunity and event management, teammate/project matching, portfolio building, and AI-assisted career and project tools.
 
-CollabNet: Intelligent Student Collaboration & Opportunity Platform
+---
 
-This project aims to create a comprehensive platform dedicated to enhancing academic and career collaboration among university students, student organizations, and recruiters. Developed using React, Node.js, Express, Firebase, and Google Gemini AI, the platform serves as a centralized hub where users can:
+## Key Features
 
-* Discover compatible teammates and project partners using AI-driven skill matching.
-* Access university-verified student profiles and domain-authenticated communities.
-* Plan project milestones, track roadmaps, and bridge skill gaps with an interactive AI Copilot.
-* Explore student organization events, society hubs, and dynamic registration opportunities.
-* Build and showcase verified interactive portfolios and technical credentials.
+- **Role-Based Access & Domain Verification:** Separate workflows and route guards for **Students**, **Organizations**, and **Admins** (`authMiddleware.js`, `domainCheck.js`, `requireRole.js`, `ProtectedRoute.jsx`, `RoleBasedRoute.jsx`).
+- **Student Ecosystem & Collaboration:** Student onboarding, profile and privacy controls, opportunity feed, saved opportunities, application tracking, teammate discovery, team charters/invites, project tracking, shared portfolios, and notifications (`src/features/student/`).
+- **Organization & Event Workflows:** Organization registration and approval flows, opportunity creation and applicant management, dynamic form building, event creation wizard, participant management, community hub posts, and automated event expiration (`src/features/organization/`, `organizationEventExpiration.js`).
+- **AI Hub:** Career discovery quiz and recommendations, AI career roadmaps, skill gap visualization, certificate scanner, portfolio builder, project copilot, collaboration intelligence, and opportunity matching powered by Gemini (`src/features/ai-hub/`, `backend/src/services/geminiService.js`, `backend/src/prompts/`).
+- **Admin Dashboard & Security Rules:** Administrative oversight, custom admin claim setup (`backend/scripts/setAdminClaim.js`), and Firestore security rules (`firestore.rules`).
 
-By utilizing modern web and generative AI technologies, this project provides a scalable and intelligent solution that addresses the collaboration challenges faced by students, campus communities, and industry partners.
+---
 
-## Organization profiles
+## Project Structure
 
-Organization registration creates a Firebase Authentication account and saves its validated profile in Firestore at `organizations/{uid}`, where `uid` is the authenticated account's Firebase UID. The backend assigns the organization role while preserving other custom claims. Existing organization users can update the same profile.
+```text
+.
+├── backend/
+│   ├── scripts/
+│   │   └── setAdminClaim.js
+│   ├── src/
+│   │   ├── config/          # Firebase Admin, Gemini, and service account setup
+│   │   ├── controllers/     # Request handlers for auth, students, orgs, AI, events, etc.
+│   │   ├── middleware/      # Auth, role checks, domain validation, error handling
+│   │   ├── models/          # Opportunity and saved opportunity models
+│   │   ├── prompts/         # Prompt templates for Gemini AI features
+│   │   ├── routes/          # Express API route definitions
+│   │   ├── services/        # Business logic, matching, notifications, Gemini integration
+│   │   └── utils/           # Validation, privacy, formatting, logging, org utilities
+│   ├── test/              # Backend unit/service test suites
+│   ├── package.json
+│   └── server.js
+├── docs/
+│   ├── PROFILE_PRIVACY.md
+│   └── STUDENT_ARCHITECTURE.md
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/      # Shared layout and UI components
+│   │   ├── config/          # Client Firebase configuration
+│   │   ├── context/         # Auth and notification React contexts
+│   │   ├── features/        # Feature modules: admin, ai-hub, auth, organization, student
+│   │   ├── models/          # Student data models and ecosystem helpers
+│   │   ├── services/        # Frontend API and feature service clients
+│   │   ├── styles/          # Global stylesheet (globals.css)
+│   │   └── utils/           # Validators, formatters, constants, storage helpers
+│   ├── test/              # Frontend test suite
+│   ├── package.json
+│   └── vite.config.js
+├── firestore.rules
+├── PR_Template.md
+└── README.md
 
-Configure the backend with `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` in its environment. Configure the frontend Firebase web app with its `VITE_FIREBASE_*` settings. Never put the Admin SDK service-account key in frontend configuration.
+```
+
+---
+
+## Setup Instructions
+
+### Prerequisites
+
+* **Node.js** and **npm** installed
+* A **Firebase** project (Authentication, Firestore, and a Firebase Admin service account key)
+* A **Gemini API** key for AI Hub features
+
+### 1. Clone the Repository
+
+```bash
+git clone <repository-url>
+cd <repository-directory>
+
+```
+
+### 2. Backend Setup
+
+1. Navigate to the `backend` directory and install dependencies:
+```bash
+cd backend
+npm install
+
+```
+
+
+2. Configure environment variables and credentials:
+* Create `backend/.env` with your server, Firebase, and Gemini configuration values.
+* Place your Firebase service account JSON in `backend/src/config/serviceAccountkey.json` (or configure credentials as expected by `backend/src/config/firebaseAdmin.js`).
+* Verify Gemini configuration in `backend/src/config/gemini.js`.
+
+
+3. *(Optional)* Assign an admin claim to an admin user using `backend/scripts/setAdminClaim.js`.
+4. Start the backend server:
+```bash
+node server.js
+
+```
+
+
+*(Check `backend/package.json` for any defined `start` or `dev` scripts.)*
+
+### 3. Frontend Setup
+
+1. Open a new terminal, navigate to `frontend`, and install dependencies:
+```bash
+cd frontend
+npm install
+
+```
+
+
+2. Create `frontend/.env.local` with your client-side Firebase and API environment variables, and verify `frontend/src/config/firebase.js`.
+3. Start the Vite development server:
+```bash
+npm run dev
+
+```
+
+
+*(Check `frontend/package.json` for build, lint, and preview scripts.)*
+
+---
+
+## Running Tests
+
+### Backend Tests
+
+From `backend/`, run the test files under `backend/test/`:
+
+* `matchingService.test.js`
+* `notificationService.test.js`
+* `organizationActionValidation.test.js`
+* `organizationApplication.test.js`
+* `organizationApproval.test.js`
+* `organizationEvent.test.js`
+* `profilePrivacy.test.js`
+
+### Frontend Tests
+
+From `frontend/`, run the test suite under `frontend/test/` (`invitationModels.test.js`) according to the test runner configured in `frontend/package.json`.
+
+---
