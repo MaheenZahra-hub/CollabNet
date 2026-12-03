@@ -2,7 +2,7 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 
 import verifyToken from "../middleware/authMiddleware.js";
-import { getMatches } from "../controllers/matchController.js";
+import { getMatches, getOpportunityRecommendations } from "../controllers/matchController.js";
 import {
   generateRoadmap,
   getMyRoadmaps,
@@ -34,6 +34,7 @@ router.use(aiLimiter);
 
 // AI endpoints
 router.post("/match", verifyToken, getMatches);
+router.get("/opportunity-recommendations", verifyToken, getOpportunityRecommendations);
 router.get("/roadmaps", verifyToken, getMyRoadmaps);
 router.get("/roadmap/:id", verifyToken, getRoadmapById);
 router.patch("/roadmap/:id/progress", verifyToken, updateRoadmapProgressController);

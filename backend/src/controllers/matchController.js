@@ -1,5 +1,9 @@
 import { generateJSON } from "../services/geminiService.js";
 import { buildMatchingPrompt } from "../prompts/matchingPrompt.js";
+import { db } from "../config/firebaseAdmin.js";
+import { listVerifiedOpportunities } from "../services/opportunityService.js";
+import { sanitizeStudentProfileForViewer } from "../utils/profilePrivacy.js";
+import { generateOpportunityRecommendations } from "../services/matchingService.js";
 
 export const getMatches = async (req, res) => {
   try {
@@ -99,6 +103,55 @@ export const getMatches = async (req, res) => {
             : statusCode === 502
               ? "Gemini returned an invalid response. Please try again."
               : "Unable to generate teammate compatibility at this time.",
+    });
+  }
+};
+
+export const getOpportunityRecommendations = async (req, res) => {
+  try {
+    const requester = req.user || {};
+    const uid = requester.uid;
+
+    if (!uid) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication is required to fetch opportunity recommendations.",
+      });
+    }
+
+    const studentSnap = await db.collection("students").doc(String(uid)).get();
+    const rawStudentDoc = studentSnap.exists
+      ? { id: studentSnap.id, uid: studentSnap.id, ...studentSnap.data() }
+      : {
+          id: String(uid),
+          uid: String(uid),
+          role: requester.role || "student",
+        };
+
+    const permittedProfile = sanitizeStudentProfileForViewer(rawStudentDoc, requester);
+    const verifiedOpportunities = await listVerifiedOpportunities({
+      category: req.query?.category,
+      includeExpired: false,
+    });
+
+    const limitParam = req.query?.limit ? Number(req.query.limit) : 10;
+    const { recommendations, meta } = await generateOpportunityRecommendations({
+      studentDoc: permittedProfile || rawStudentDoc,
+      verifiedOpportunities,
+      limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 10,
+    });
+
+    return res.status(200).json({
+      success: true,
+      recommendations,
+      meta,
+    });
+  } catch (error) {
+    console.error("Error generating opportunity recommendations:", error);
+    const statusCode = error?.statusCode || error?.status || 500;
+    return res.status(statusCode).json({
+      success: false,
+      error: "Unable to load opportunity recommendations at this time.",
     });
   }
 };

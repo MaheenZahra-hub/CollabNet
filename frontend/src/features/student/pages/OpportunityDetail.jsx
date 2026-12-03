@@ -6,8 +6,13 @@ import Spinner from '../../../components/ui/Spinner';
 import SubPageHeader from '../components/SubPageHeader';
 import SubPageEmptyState from '../components/SubPageEmptyState';
 import { useAuth } from '../../../context/authContext';
-import { getSavedOpportunityIds, toggleSaveOpportunity } from '../../../services/eventService';
 import { fetchOpportunityById } from '../../../services/opportunityService';
+import {
+  fetchTrackedOpportunities,
+  saveOpportunityForStudent,
+  unsaveOpportunityForStudent,
+  updateTrackedApplicationStatus,
+} from '../../../services/savedOpportunityService';
 
 function getSafeUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
@@ -47,22 +52,33 @@ export default function OpportunityDetail() {
   const activeUser = user || currentUser;
 
   const [opportunity, setOpportunity] = useState(null);
-  const [isSaved, setIsSaved] = useState(false);
+  const [trackedRecord, setTrackedRecord] = useState(null);
+  const [savingBusy, setSavingBusy] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const isSaved = Boolean(trackedRecord);
 
   const loadDetail = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
+      setActionMessage('');
 
-      const [oppData, savedIds] = await Promise.all([
+      const [oppData, trackedList] = await Promise.all([
         fetchOpportunityById(id),
-        activeUser?.uid ? getSavedOpportunityIds(activeUser.uid).catch(() => []) : Promise.resolve([]),
+        activeUser?.uid
+          ? fetchTrackedOpportunities('All').catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       setOpportunity(oppData || null);
-      setIsSaved(Array.isArray(savedIds) ? savedIds.includes(id) : false);
+      const matched = Array.isArray(trackedList)
+        ? trackedList.find((entry) => String(entry?.opportunityId) === String(id)) || null
+        : null;
+      setTrackedRecord(matched);
     } catch (err) {
       console.error('Failed to load opportunity detail:', err);
       setError(err?.message || 'Unable to load opportunity details.');
@@ -76,12 +92,45 @@ export default function OpportunityDetail() {
   }, [loadDetail]);
 
   const handleToggleSave = async () => {
-    if (!activeUser?.uid || !opportunity) return;
+    if (!activeUser?.uid || !opportunity || savingBusy) return;
+    setSavingBusy(true);
+    setActionMessage('');
+
     try {
-      const nextState = await toggleSaveOpportunity(activeUser.uid, opportunity, isSaved);
-      setIsSaved(Boolean(nextState));
+      if (isSaved) {
+        await unsaveOpportunityForStudent(id);
+        setTrackedRecord(null);
+        setActionMessage('Removed from Saved Opportunities.');
+      } else {
+        const created = await saveOpportunityForStudent(id, opportunity);
+        setTrackedRecord(created || { opportunityId: id, status: 'Saved' });
+        setActionMessage('Saved to Saved Opportunities.');
+      }
     } catch (err) {
       console.error('Failed to toggle save:', err);
+      setActionMessage(err?.response?.data?.error || 'Could not update saved status.');
+    } finally {
+      setSavingBusy(false);
+    }
+  };
+
+  const handleMarkStatus = async (nextStatus) => {
+    if (!activeUser?.uid || !opportunity || statusBusy) return;
+    setStatusBusy(true);
+    setActionMessage('');
+
+    try {
+      if (!trackedRecord) {
+        await saveOpportunityForStudent(id, opportunity);
+      }
+      const updated = await updateTrackedApplicationStatus(id, nextStatus);
+      setTrackedRecord(updated || { opportunityId: id, status: nextStatus });
+      setActionMessage(`Application status set to "${nextStatus}".`);
+    } catch (err) {
+      console.error('Failed to update application status:', err);
+      setActionMessage(err?.response?.data?.error || 'Could not update application status.');
+    } finally {
+      setStatusBusy(false);
     }
   };
 
@@ -237,7 +286,7 @@ export default function OpportunityDetail() {
               </div>
             )}
 
-            {/* Badges & Provider */}
+            {/* Badges & Save / Application Controls */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <span className="sd-badge sd-badge-blue">{category}</span>
@@ -271,28 +320,107 @@ export default function OpportunityDetail() {
                     Expired
                   </span>
                 )}
+                {trackedRecord?.status && (
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      backgroundColor: '#EEF2FF',
+                      color: '#3730A3',
+                      border: '1px solid #C7D2FE',
+                    }}
+                  >
+                    Status: {trackedRecord.status}
+                  </span>
+                )}
               </div>
 
               {activeUser?.uid && (
-                <button
-                  type="button"
-                  onClick={handleToggleSave}
-                  className="sd-focusable"
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: '10px',
-                    border: `1px solid ${isSaved ? 'var(--blue-border)' : 'var(--border)'}`,
-                    backgroundColor: isSaved ? 'var(--blue-light)' : 'var(--white)',
-                    color: isSaved ? 'var(--blue)' : 'var(--dark-gray)',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isSaved ? 'Saved' : 'Save Opportunity'}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={savingBusy}
+                    onClick={handleToggleSave}
+                    className="sd-focusable"
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: `1px solid ${isSaved ? 'var(--blue-border)' : 'var(--border)'}`,
+                      backgroundColor: isSaved ? 'var(--blue-light)' : 'var(--white)',
+                      color: isSaved ? 'var(--blue)' : 'var(--dark-gray)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: savingBusy ? 'default' : 'pointer',
+                    }}
+                  >
+                    {savingBusy ? 'Updating...' : isSaved ? 'Saved' : 'Save Opportunity'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={statusBusy || trackedRecord?.status === 'Planning to Apply'}
+                    onClick={() => handleMarkStatus('Planning to Apply')}
+                    className="sd-focusable"
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--white)',
+                      color: 'var(--dark-gray)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: statusBusy ? 'default' : 'pointer',
+                    }}
+                  >
+                    Mark Planning
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={statusBusy || trackedRecord?.status === 'Applied'}
+                    onClick={() => handleMarkStatus('Applied')}
+                    className="sd-focusable"
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--blue-border)',
+                      backgroundColor: 'var(--blue-light)',
+                      color: 'var(--blue-dark)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: statusBusy ? 'default' : 'pointer',
+                    }}
+                  >
+                    Mark Applied
+                  </button>
+
+                  <Link
+                    to="/student/application-tracker"
+                    style={{ fontSize: '12px', fontWeight: 700, color: 'var(--blue)' }}
+                  >
+                    Track All →
+                  </Link>
+                </div>
               )}
             </div>
+
+            {actionMessage && (
+              <div
+                role="status"
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  backgroundColor: '#EEF2FF',
+                  color: '#3730A3',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                }}
+              >
+                {actionMessage}
+              </div>
+            )}
 
             {/* Key Metadata Grid */}
             <div
@@ -471,3 +599,4 @@ export default function OpportunityDetail() {
     </div>
   );
 }
+
