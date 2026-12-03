@@ -24,6 +24,11 @@ export const isVerifiedUniversityUser = (decodedToken = {}) => {
   return decodedToken.role === 'student' && UNIVERSITY_EMAIL_REGEX.test(email);
 };
 
+export const isAccountActiveForDiscovery = (studentDoc = {}) => {
+  const status = studentDoc?.accountStatus || 'active';
+  return status === 'active';
+};
+
 /**
  * Normalizes raw privacy settings from Firestore or client payloads into a safe, strict object.
  */
@@ -90,6 +95,7 @@ export const normalizePrivacySettings = (raw = {}, fallback = DEFAULT_PRIVACY_SE
  */
 export const canViewPublicPortfolio = (studentDoc, { requireShareLink = false } = {}) => {
   if (!studentDoc) return false;
+  if (!isAccountActiveForDiscovery(studentDoc)) return false;
   const privacy = normalizePrivacySettings(studentDoc.privacy);
   if (!privacy.portfolioPublic) return false;
   if (requireShareLink && !privacy.portfolioShareEnabled) return false;
@@ -105,6 +111,10 @@ export const canAccessStudentProfile = (studentDoc, requester = {}) => {
   const ownerUid = studentDoc.uid || studentDoc.id;
   if (ownerUid && requester.uid === ownerUid) {
     return true;
+  }
+
+  if (!isAccountActiveForDiscovery(studentDoc)) {
+    return false;
   }
 
   const privacy = normalizePrivacySettings(studentDoc.privacy);
@@ -136,6 +146,8 @@ export const sanitizeStudentProfileForViewer = (studentDoc, requester = {}) => {
       ...studentDoc,
       uid: ownerUid,
       privacy: normalizePrivacySettings(studentDoc.privacy),
+      accountStatus: studentDoc.accountStatus || 'active',
+      deactivationReason: studentDoc.deactivationReason || '',
     };
   }
 

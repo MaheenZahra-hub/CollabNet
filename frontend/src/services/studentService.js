@@ -61,6 +61,25 @@ export const getDiscoverableStudents = async () => {
 };
 
 /**
+ * Fetches the authenticated student's account identity/contact details and lifecycle status.
+ * @param {string} uid
+ */
+export const getStudentAccountSettings = async (uid) => {
+  const response = await api.get(`/students/${uid}/account-settings`);
+  return response.data;
+};
+
+/**
+ * Saves the authenticated student's account identity/contact details or account status.
+ * @param {string} uid
+ * @param {object} accountData
+ */
+export const updateStudentAccountSettings = async (uid, accountData) => {
+  const response = await api.patch(`/students/${uid}/account-settings`, accountData);
+  return response.data;
+};
+
+/**
  * Fetches the authenticated student's privacy and notification preferences.
  * @param {string} uid
  */

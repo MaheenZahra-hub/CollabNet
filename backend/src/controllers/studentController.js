@@ -1,7 +1,7 @@
 /**
  * @file studentController.js
  * @description Controller handling student document queries, privacy-enforced discovery,
- * and profile visibility preferences.
+ * profile visibility preferences, and student account settings.
  * ES Module compatible ("type": "module").
  */
 
@@ -14,6 +14,7 @@ import {
   sanitizeStudentProfileForViewer,
 } from '../utils/profilePrivacy.js';
 import { normalizeCategoryPreferences } from '../services/notificationService.js';
+import { validateStudentAccountSettingsPayload } from '../utils/requestValidator.js';
 
 /**
  * GET /api/students/:id
@@ -332,6 +333,144 @@ export const updateStudentPrivacySettings = async (req, res) => {
     return res.status(500).json({
       success: false,
       error: 'Internal server error while saving privacy preferences.',
+    });
+  }
+};
+
+/**
+ * GET /api/students/:id/account-settings
+ * Fetches owner-only student account identity, contact fields, and account status.
+ */
+export const getStudentAccountSettings = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!req.user || req.user.uid !== id) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden: You can only view your own account settings.',
+      });
+    }
+
+    const [studentSnap, settingsSnap] = await Promise.all([
+      db.collection('students').doc(id).get(),
+      db.collection('user_settings').doc(id).get(),
+    ]);
+
+    const studentData = studentSnap.exists ? studentSnap.data() : {};
+    const settingsData = settingsSnap.exists ? settingsSnap.data() : {};
+
+    const accountStatus =
+      studentData.accountStatus || settingsData.accountStatus || 'active';
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        uid: id,
+        fullName: studentData.fullName || studentData.name || '',
+        alternateEmail: studentData.alternateEmail || '',
+        phone: studentData.phone || '',
+        accountStatus,
+        deactivationReason:
+          studentData.deactivationReason || settingsData.deactivationReason || '',
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching student account settings:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Internal server error while retrieving account settings.',
+    });
+  }
+};
+
+/**
+ * PATCH /api/students/:id/account-settings
+ * Validates and persists account identity/contact details and account lifecycle status.
+ */
+export const updateStudentAccountSettings = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!req.user || req.user.uid !== id) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden: You can only update your own account settings.',
+      });
+    }
+
+    const { valid, errors, updates } = validateStudentAccountSettingsPayload(req.body);
+    if (!valid) {
+      return res.status(400).json({
+        success: false,
+        error: errors.map((e) => e.message).join(' '),
+        validationErrors: errors,
+      });
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No valid account settings fields provided.',
+      });
+    }
+
+    const studentRef = db.collection('students').doc(id);
+    const settingsRef = db.collection('user_settings').doc(id);
+    const studentSnap = await studentRef.get();
+    const serverNow = admin.firestore.FieldValue.serverTimestamp();
+
+    const studentPatch = {
+      uid: id,
+      ...updates,
+      updatedAt: serverNow,
+    };
+
+    if (updates.accountStatus === 'deactivated' || updates.accountStatus === 'deletion_requested') {
+      studentPatch.privacy = {
+        ...normalizePrivacySettings(studentSnap.exists ? studentSnap.data()?.privacy : {}),
+        profileVisibility: 'private',
+        discoverable: false,
+        portfolioPublic: false,
+        portfolioShareEnabled: false,
+      };
+    }
+
+    const settingsPatch = {
+      uid: id,
+      updatedAt: serverNow,
+      ...(updates.accountStatus !== undefined ? { accountStatus: updates.accountStatus } : {}),
+      ...(updates.deactivationReason !== undefined
+        ? { deactivationReason: updates.deactivationReason }
+        : {}),
+      ...(studentPatch.privacy ? { ...studentPatch.privacy, discoverable: false } : {}),
+    };
+
+    const batch = db.batch();
+    batch.set(studentRef, studentPatch, { merge: true });
+    batch.set(settingsRef, settingsPatch, { merge: true });
+    await batch.commit();
+
+    const updatedSnap = await studentRef.get();
+    const latest = updatedSnap.exists ? updatedSnap.data() : {};
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        uid: id,
+        fullName: latest.fullName || latest.name || '',
+        alternateEmail: latest.alternateEmail || '',
+        phone: latest.phone || '',
+        accountStatus: latest.accountStatus || 'active',
+        deactivationReason: latest.deactivationReason || '',
+        privacy: normalizePrivacySettings(latest.privacy),
+      },
+    });
+  } catch (error) {
+    console.error('Error updating student account settings:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Internal server error while saving account settings.',
     });
   }
 };

@@ -1,7 +1,7 @@
 /**
  * @file requestValidator.js
  * @description Reusable input validation utilities and Express validation middleware
- * for student-side backend routes (Issue 1.3).
+ * for student-side backend routes (Issue 1.3 & Issue 14.3).
  * ES Module syntax ("type": "module").
  */
 
@@ -29,6 +29,99 @@ export const isValidHttpsUrl = (url) => {
   } catch {
     return false;
   }
+};
+
+export const isValidPhone = (phone) => {
+  if (phone === '' || phone === null || phone === undefined) return true;
+  if (typeof phone !== 'string') return false;
+  const trimmed = phone.trim();
+  if (trimmed === '') return true;
+  return trimmed.length >= 7 && trimmed.length <= 25 && /^[+\d\s()-]+$/.test(trimmed);
+};
+
+/**
+ * Validates and sanitizes account-level settings (fullName, alternateEmail, phone,
+ * and accountStatus / deactivationReason) without duplicating profile-page fields.
+ */
+export const validateStudentAccountSettingsPayload = (body) => {
+  const errors = [];
+  const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const updates = {};
+
+  if (source.fullName !== undefined) {
+    if (typeof source.fullName !== 'string') {
+      errors.push({ field: 'fullName', message: 'Full name must be a string.' });
+    } else {
+      const cleanName = sanitizeText(source.fullName);
+      if (cleanName.length < 2 || cleanName.length > 100) {
+        errors.push({
+          field: 'fullName',
+          message: 'Full name must be between 2 and 100 characters.',
+        });
+      } else {
+        updates.fullName = cleanName;
+        updates.name = cleanName;
+      }
+    }
+  }
+
+  if (source.alternateEmail !== undefined) {
+    if (typeof source.alternateEmail !== 'string') {
+      errors.push({ field: 'alternateEmail', message: 'Alternate email must be a string.' });
+    } else {
+      const cleanEmail = source.alternateEmail.trim().toLowerCase();
+      if (cleanEmail !== '' && !isValidEmail(cleanEmail)) {
+        errors.push({
+          field: 'alternateEmail',
+          message: 'Please enter a valid alternate email address.',
+        });
+      } else {
+        updates.alternateEmail = cleanEmail;
+      }
+    }
+  }
+
+  if (source.phone !== undefined) {
+    if (typeof source.phone !== 'string') {
+      errors.push({ field: 'phone', message: 'Phone number must be a string.' });
+    } else {
+      const cleanPhone = source.phone.trim();
+      if (!isValidPhone(cleanPhone)) {
+        errors.push({
+          field: 'phone',
+          message: 'Please enter a valid phone number (7–25 characters).',
+        });
+      } else {
+        updates.phone = cleanPhone;
+      }
+    }
+  }
+
+  if (source.accountStatus !== undefined) {
+    const allowedStatuses = ['active', 'deactivated', 'deletion_requested'];
+    if (!allowedStatuses.includes(source.accountStatus)) {
+      errors.push({
+        field: 'accountStatus',
+        message: `accountStatus must be one of: ${allowedStatuses.join(', ')}.`,
+      });
+    } else {
+      updates.accountStatus = source.accountStatus;
+      if (source.accountStatus === 'deactivated' || source.accountStatus === 'deletion_requested') {
+        updates.deactivationReason =
+          typeof source.deactivationReason === 'string'
+            ? source.deactivationReason.trim().slice(0, 300)
+            : '';
+      } else {
+        updates.deactivationReason = '';
+      }
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    updates,
+  };
 };
 
 /**
@@ -197,6 +290,8 @@ export default {
   isValidEmail,
   isValidUniversityEmail,
   isValidHttpsUrl,
+  isValidPhone,
+  validateStudentAccountSettingsPayload,
   validateSchema,
   validateBody,
   validateParams,
