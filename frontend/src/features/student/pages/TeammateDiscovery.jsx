@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Navbar from '../../../components/layout/Navbar';
 import Footer from '../../../components/layout/Footer';
+import ComingSoonCard from '../../../components/ui/ComingSoonCard';
 import { useAuth } from '../../../context/authContext';
 import {
   getDiscoverableStudents,
@@ -11,6 +12,8 @@ import SubPageHeader from '../components/SubPageHeader';
 import SubPageFilterBar from '../components/SubPageFilterBar';
 import SubPageEmptyState, { SubPageGridSkeleton } from '../components/SubPageEmptyState';
 import InviteMemberModal from '../components/InviteMemberModal';
+
+const SHOW_COMING_SOON = true;
 
 export default function TeammateDiscovery() {
   const { user, currentUser } = useAuth();
@@ -28,6 +31,11 @@ export default function TeammateDiscovery() {
   const [inviteTarget, setInviteTarget] = useState(null);
 
   useEffect(() => {
+    if (SHOW_COMING_SOON) {
+      setLoading(false);
+      return;
+    }
+
     let mounted = true;
 
     async function loadStudents() {
@@ -103,6 +111,22 @@ export default function TeammateDiscovery() {
         return 0;
       });
   }, [enrichedPeers, domainFilter, searchQuery, sortBy]);
+
+  if (SHOW_COMING_SOON) {
+    return (
+      <div className="sd-shell">
+        <Navbar />
+        <main className="sd-main">
+          <ComingSoonCard
+            eyebrow="AI MATCHMAKING & DISCOVERY"
+            title="Find Teammates"
+            description="Teammate discovery is scheduled for a future release. Your existing discovery logic is preserved for when it is ready."
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   const handleSendInvite = async (payload) => {
     if (!activeUser?.uid) return;
