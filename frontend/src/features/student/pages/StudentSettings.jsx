@@ -31,6 +31,42 @@ const VISIBILITY_OPTIONS = [
   },
 ];
 
+const DEFAULT_NOTIFICATION_CATEGORY_PREFS = {
+  teamInvites: true,
+  projectUpdates: true,
+  roadmapReminders: true,
+  opportunityDeadlines: true,
+  accountUpdates: true,
+};
+
+const NOTIFICATION_CATEGORY_ITEMS = [
+  {
+    key: 'teamInvites',
+    title: 'Team Invitations & Responses',
+    description: 'Notify when you receive a team invite or when an invite is accepted or declined.',
+  },
+  {
+    key: 'projectUpdates',
+    title: 'Project Tasks & Updates',
+    description: 'Notify when tasks are assigned or project milestones are updated.',
+  },
+  {
+    key: 'roadmapReminders',
+    title: 'Roadmap Reminders',
+    description: 'Notify about upcoming career roadmap steps and progress reminders.',
+  },
+  {
+    key: 'opportunityDeadlines',
+    title: 'Opportunity Deadlines',
+    description: 'Notify about approaching opportunity deadlines and matched listings.',
+  },
+  {
+    key: 'accountUpdates',
+    title: 'Account Updates',
+    description: 'Notify about important changes to your student profile or account.',
+  },
+];
+
 export default function StudentSettings() {
   const { user, currentUser, studentProfile, updateStudentProfileState } = useAuth();
   const activeUser = user || currentUser;
@@ -44,6 +80,7 @@ export default function StudentSettings() {
   }));
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [matchAlerts, setMatchAlerts] = useState(true);
+  const [categoryPrefs, setCategoryPrefs] = useState(DEFAULT_NOTIFICATION_CATEGORY_PREFS);
 
   const [feedbackBanner, setFeedbackBanner] = useState({ type: '', message: '' });
   const [copiedLink, setCopiedLink] = useState(false);
@@ -72,8 +109,38 @@ export default function StudentSettings() {
           setPrivacy({ ...DEFAULT_STUDENT_PRIVACY, ...res.data.privacy });
         }
         if (res?.data?.notifications) {
-          setEmailNotifications(Boolean(res.data.notifications.emailNotifications));
-          setMatchAlerts(Boolean(res.data.notifications.matchAlerts));
+          const notifData = res.data.notifications;
+          const resolvedMatchAlerts =
+            notifData.matchAlerts !== undefined ? Boolean(notifData.matchAlerts) : true;
+
+          setEmailNotifications(
+            notifData.emailNotifications !== undefined
+              ? Boolean(notifData.emailNotifications)
+              : true
+          );
+          setMatchAlerts(resolvedMatchAlerts);
+          setCategoryPrefs({
+            teamInvites:
+              notifData.teamInvites !== undefined
+                ? Boolean(notifData.teamInvites)
+                : resolvedMatchAlerts,
+            projectUpdates:
+              notifData.projectUpdates !== undefined
+                ? Boolean(notifData.projectUpdates)
+                : true,
+            roadmapReminders:
+              notifData.roadmapReminders !== undefined
+                ? Boolean(notifData.roadmapReminders)
+                : true,
+            opportunityDeadlines:
+              notifData.opportunityDeadlines !== undefined
+                ? Boolean(notifData.opportunityDeadlines)
+                : true,
+            accountUpdates:
+              notifData.accountUpdates !== undefined
+                ? Boolean(notifData.accountUpdates)
+                : true,
+          });
         }
       } catch (err) {
         console.error('Failed to load privacy settings:', err);
@@ -149,6 +216,13 @@ export default function StudentSettings() {
     }
   };
 
+  const handleToggleCategoryPref = (key) => {
+    setCategoryPrefs((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
   const handleSavePreferences = async (e) => {
     e.preventDefault();
     if (!activeUser?.uid || saving) return;
@@ -169,6 +243,7 @@ export default function StudentSettings() {
           portfolioShareEnabled: normalizedShareEnabled,
           emailNotifications,
           matchAlerts,
+          notificationPreferences: categoryPrefs,
         }),
         updatePortfolioVisibility(activeUser.uid, {
           portfolioPublic: normalizedPortfolioPublic,
@@ -185,6 +260,42 @@ export default function StudentSettings() {
         }),
       };
 
+      if (response?.data?.notifications) {
+        const savedNotifs = response.data.notifications;
+        setEmailNotifications(
+          savedNotifs.emailNotifications !== undefined
+            ? Boolean(savedNotifs.emailNotifications)
+            : emailNotifications
+        );
+        setMatchAlerts(
+          savedNotifs.matchAlerts !== undefined
+            ? Boolean(savedNotifs.matchAlerts)
+            : matchAlerts
+        );
+        setCategoryPrefs({
+          teamInvites:
+            savedNotifs.teamInvites !== undefined
+              ? Boolean(savedNotifs.teamInvites)
+              : categoryPrefs.teamInvites,
+          projectUpdates:
+            savedNotifs.projectUpdates !== undefined
+              ? Boolean(savedNotifs.projectUpdates)
+              : categoryPrefs.projectUpdates,
+          roadmapReminders:
+            savedNotifs.roadmapReminders !== undefined
+              ? Boolean(savedNotifs.roadmapReminders)
+              : categoryPrefs.roadmapReminders,
+          opportunityDeadlines:
+            savedNotifs.opportunityDeadlines !== undefined
+              ? Boolean(savedNotifs.opportunityDeadlines)
+              : categoryPrefs.opportunityDeadlines,
+          accountUpdates:
+            savedNotifs.accountUpdates !== undefined
+              ? Boolean(savedNotifs.accountUpdates)
+              : categoryPrefs.accountUpdates,
+        });
+      }
+
       setPrivacy(savedPrivacy);
 
       if (studentProfile && typeof updateStudentProfileState === 'function') {
@@ -196,7 +307,7 @@ export default function StudentSettings() {
 
       setFeedbackBanner({
         type: 'success',
-        message: 'Portfolio visibility, sharing, and privacy preferences saved.',
+        message: 'Portfolio visibility, sharing, privacy, and notification preferences saved.',
       });
       setTimeout(() => setFeedbackBanner({ type: '', message: '' }), 4000);
     } catch (err) {
@@ -253,6 +364,9 @@ export default function StudentSettings() {
             </p>
           </div>
           <div className="sd-hero-actions">
+            <Link to="/student/notifications" className="sd-hero-cta-primary sd-focusable">
+              <span>View Notifications</span>
+            </Link>
             <Link to="/student/portfolio" className="sd-hero-cta-primary sd-focusable">
               <span>Open My Portfolio</span>
             </Link>
@@ -660,10 +774,42 @@ export default function StudentSettings() {
                     Notifications
                   </h2>
                   <p style={{ margin: '4px 0 14px 0', fontSize: '12.5px', color: '#64748B' }}>
-                    Manage team invite and opportunity alerts.
+                    Configure which student notification categories and alerts you want enabled.
                   </p>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {NOTIFICATION_CATEGORY_ITEMS.map((item) => (
+                      <label
+                        key={item.key}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '16px',
+                          padding: '14px 16px',
+                          borderRadius: '12px',
+                          backgroundColor: 'var(--off-white)',
+                          border: '1px solid var(--border)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                            {item.title}
+                          </div>
+                          <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
+                            {item.description}
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(categoryPrefs[item.key])}
+                          onChange={() => handleToggleCategoryPref(item.key)}
+                          style={{ width: '18px', height: '18px', accentColor: '#2563EB', cursor: 'pointer' }}
+                        />
+                      </label>
+                    ))}
+
                     <label
                       style={{
                         display: 'flex',
@@ -858,3 +1004,5 @@ export default function StudentSettings() {
     </div>
   );
 }
+
+
