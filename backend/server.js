@@ -9,6 +9,7 @@ import aiRoutes from "./src/routes/aiRoutes.js";
 import opportunityRoutes from "./src/routes/opportunityRoutes.js";
 import adminRoutes from "./src/routes/adminRoutes.js";
 import savedOpportunityRoutes from "./src/routes/savedOpportunityRoutes.js";
+import notificationRoutes from "./src/routes/notificationRoutes.js";
 import { requestLogger, logger } from "./src/utils/logger.js";
 import { notFoundHandler, errorHandler } from "./src/middleware/errorHandler.js";
 import { startOrganizationEventExpirationScheduler } from "./src/services/organizationEventExpiration.js";
@@ -36,6 +37,7 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/opportunities", opportunityRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/saved-opportunities", savedOpportunityRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

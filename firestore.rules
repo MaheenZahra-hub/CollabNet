@@ -33,6 +33,15 @@ service cloud.firestore {
         && (!('showContactInfo' in privacy) || privacy.showContactInfo is bool);
     }
 
+    function isValidNotificationPreferencesMap(prefs) {
+      return prefs is map
+        && (!('teamInvites' in prefs) || prefs.teamInvites is bool)
+        && (!('projectUpdates' in prefs) || prefs.projectUpdates is bool)
+        && (!('roadmapReminders' in prefs) || prefs.roadmapReminders is bool)
+        && (!('opportunityDeadlines' in prefs) || prefs.opportunityDeadlines is bool)
+        && (!('accountUpdates' in prefs) || prefs.accountUpdates is bool);
+    }
+
     // Hardened Student Profile & Onboarding Rules
     match /students/{userId} {
       allow read: if isSignedIn();
@@ -74,7 +83,10 @@ service cloud.firestore {
     // Owner-only privacy & notification settings
     match /user_settings/{userId} {
       allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId) && isValidPrivacyMap(request.resource.data);
+      allow create, update: if isOwner(userId)
+        && isValidPrivacyMap(request.resource.data)
+        && (!('notificationPreferences' in request.resource.data)
+          || isValidNotificationPreferencesMap(request.resource.data.notificationPreferences));
       allow delete: if false;
     }
 
@@ -94,6 +106,12 @@ service cloud.firestore {
     match /portfolios/{userId} {
       allow read, create, update: if isOwner(userId);
       allow delete: if false;
+    }
+
+    // Student notifications (created via backend Admin SDK; read/marked read by recipient)
+    match /notifications/{notificationId} {
+      allow read, update: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+      allow create, delete: if false;
     }
 
     // Temporary dev fallback for other collections
