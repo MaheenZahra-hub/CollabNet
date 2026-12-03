@@ -351,3 +351,46 @@ export async function generatePortfolioProjectDescriptionDraft(projectInput = {}
     );
   }
 }
+
+/**
+ * Fetches personalized AI opportunity recommendations grounded in verified platform opportunities.
+ */
+export async function fetchOpportunityRecommendations(params = {}) {
+  try {
+    const query = {};
+    if (params?.category && String(params.category).trim()) {
+      query.category = String(params.category).trim();
+    }
+    if (params?.limit) {
+      query.limit = params.limit;
+    }
+
+    const response = await api.get('/ai/opportunity-recommendations', {
+      params: query,
+    });
+    return response?.data ?? response;
+  } catch (error) {
+    const status = error?.response?.status;
+
+    if (status === 401 || status === 403) {
+      throw new Error(
+        extractErrorMessage(error, 'Your session expired. Please sign in again.'),
+        { cause: error }
+      );
+    }
+    if (status === 429) {
+      throw new Error(
+        extractErrorMessage(error, 'Too many requests right now. Please wait and try again.'),
+        { cause: error }
+      );
+    }
+
+    throw new Error(
+      extractErrorMessage(
+        error,
+        'Could not load personalized opportunity recommendations right now.'
+      ),
+      { cause: error }
+    );
+  }
+}

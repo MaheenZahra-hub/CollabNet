@@ -13,6 +13,7 @@ import {
   normalizePrivacySettings,
   sanitizeStudentProfileForViewer,
 } from '../utils/profilePrivacy.js';
+import { normalizeCategoryPreferences } from '../services/notificationService.js';
 
 /**
  * GET /api/students/:id
@@ -182,6 +183,8 @@ export const getStudentPrivacySettings = async (req, res) => {
       ...studentPrivacy,
     });
 
+    const notificationPreferences = normalizeCategoryPreferences(settingsData);
+
     return res.status(200).json({
       success: true,
       data: {
@@ -194,7 +197,8 @@ export const getStudentPrivacySettings = async (req, res) => {
           matchAlerts:
             settingsData?.matchAlerts !== undefined
               ? Boolean(settingsData.matchAlerts)
-              : true,
+              : notificationPreferences.teamInvites,
+          ...notificationPreferences,
         },
       },
     });
@@ -209,7 +213,7 @@ export const getStudentPrivacySettings = async (req, res) => {
 
 /**
  * PATCH /api/students/:id/privacy
- * Validates and persists profile visibility and privacy preferences for the authenticated owner.
+ * Validates and persists profile visibility and privacy/notification preferences.
  */
 export const updateStudentPrivacySettings = async (req, res) => {
   try {
@@ -248,27 +252,40 @@ export const updateStudentPrivacySettings = async (req, res) => {
       settingsRef.get(),
     ]);
 
+    const existingSettings = settingsSnap.exists ? settingsSnap.data() : {};
     const existingPrivacy = normalizePrivacySettings({
-      ...(settingsSnap.exists ? settingsSnap.data() : {}),
+      ...existingSettings,
       ...(studentSnap.exists ? studentSnap.data()?.privacy : {}),
     });
 
     const nextPrivacy = normalizePrivacySettings(body, existingPrivacy);
     const serverNow = admin.firestore.FieldValue.serverTimestamp();
 
+    const existingCatPrefs = normalizeCategoryPreferences(existingSettings);
+    const incomingCatPrefs =
+      body.notificationPreferences && typeof body.notificationPreferences === 'object'
+        ? body.notificationPreferences
+        : body;
+
+    const nextNotificationPrefs = normalizeCategoryPreferences({
+      ...existingCatPrefs,
+      ...incomingCatPrefs,
+      ...(body.matchAlerts !== undefined && body.teamInvites === undefined
+        ? { teamInvites: Boolean(body.matchAlerts) }
+        : {}),
+    });
+
     const emailNotifications =
       body.emailNotifications !== undefined
         ? Boolean(body.emailNotifications)
-        : settingsSnap.exists && settingsSnap.data()?.emailNotifications !== undefined
-          ? Boolean(settingsSnap.data().emailNotifications)
+        : existingSettings?.emailNotifications !== undefined
+          ? Boolean(existingSettings.emailNotifications)
           : true;
 
     const matchAlerts =
       body.matchAlerts !== undefined
         ? Boolean(body.matchAlerts)
-        : settingsSnap.exists && settingsSnap.data()?.matchAlerts !== undefined
-          ? Boolean(settingsSnap.data().matchAlerts)
-          : true;
+        : nextNotificationPrefs.teamInvites;
 
     const batch = db.batch();
 
@@ -291,6 +308,7 @@ export const updateStudentPrivacySettings = async (req, res) => {
         showEmailOnPortfolio: nextPrivacy.showContactInfo,
         emailNotifications,
         matchAlerts,
+        notificationPreferences: nextNotificationPrefs,
         updatedAt: serverNow,
       },
       { merge: true }
@@ -305,6 +323,7 @@ export const updateStudentPrivacySettings = async (req, res) => {
         notifications: {
           emailNotifications,
           matchAlerts,
+          ...nextNotificationPrefs,
         },
       },
     });

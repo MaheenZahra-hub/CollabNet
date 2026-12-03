@@ -1,3 +1,4 @@
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -127,7 +128,16 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // Hardened Student Profile & Onboarding Rules
+    function isValidNotificationPreferencesMap(prefs) {
+      return prefs is map
+        && (!('teamInvites' in prefs) || prefs.teamInvites is bool)
+        && (!('projectUpdates' in prefs) || prefs.projectUpdates is bool)
+        && (!('roadmapReminders' in prefs) || prefs.roadmapReminders is bool)
+        && (!('opportunityDeadlines' in prefs) || prefs.opportunityDeadlines is bool)
+        && (!('accountUpdates' in prefs) || prefs.accountUpdates is bool);
+    }
+
+    // Student profiles and onboarding
     match /students/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -159,7 +169,6 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      // Student Portfolio Showcase items subcollection
       match /portfolioItems/{itemId} {
         allow read: if isOwner(userId);
         allow create, update, delete: if isOwner(userId);
@@ -170,15 +179,18 @@ service cloud.firestore {
       }
     }
 
-    // Owner-only privacy & notification settings
+    // Owner-only privacy and notification settings
     match /user_settings/{userId} {
       allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId) && isValidPrivacyMap(request.resource.data);
+      allow create, update: if isOwner(userId)
+        && isValidPrivacyMap(request.resource.data)
+        && (!('notificationPreferences' in request.resource.data)
+          || isValidNotificationPreferencesMap(request.resource.data.notificationPreferences));
       allow delete: if false;
     }
 
-    // Student-owned career roadmaps & cached progress
-    match /careerRoadmaps/{roadmapId} {
+    // Student-owned career roadmaps and cached progress
+    match /careerRoadMaps/{roadmapId} {
       allow read: if isStudent() && resource.data.studentUid == request.auth.uid;
       allow create: if isStudent()
         && request.resource.data.studentUid == request.auth.uid
@@ -189,7 +201,7 @@ service cloud.firestore {
       allow delete: if isStudent() && resource.data.studentUid == request.auth.uid;
     }
 
-    // Client-created ecosystem roadmaps and progress are limited to their student owner.
+    // Client-created ecosystem roadmaps and progress
     match /career_roadmaps/{roadmapId} {
       allow read: if isStudent() && resource.data.ownerStudentUid == request.auth.uid;
       allow create: if isStudent()
@@ -214,7 +226,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Owner-managed student portfolios (Issue 7.1)
+    // Owner-managed student portfolios
     match /portfolios/{userId} {
       allow read: if isOwner(userId);
       allow create, update: if isOwner(userId)
@@ -243,9 +255,10 @@ service cloud.firestore {
       allow delete: if isStudent() && resource.data.studentUid == request.auth.uid;
     }
 
-    // Student collaboration records authorize reads and writes by their recorded owner/member.
+    // Student collaboration records
     match /studentProjects/{projectId} {
-      allow read: if isStudentProjectOwner(resource.data);
+      allow read: if isStudentProjectOwner(resource.data)
+        || isProjectCollaborator(projectId);
       allow create: if isStudentProjectOwner(request.resource.data);
       allow update: if isStudentProjectOwner(resource.data)
         && isStudentProjectOwner(request.resource.data);
@@ -285,6 +298,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Team invitations
     match /teamInvites/{inviteId} {
       allow read: if isInvitationParticipant(resource.data);
       allow create: if isStudent()
@@ -307,16 +321,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Notifications: every authenticated role can access only its own notifications.
+    // Invitation notifications still require the validated invitation creation flow.
     match /notifications/{notificationId} {
-      allow read: if isStudent() && resource.data.recipientUid == request.auth.uid;
+      allow read: if isSignedIn()
+        && resource.data.recipientUid == request.auth.uid;
+
       allow create: if isStudent()
         && isValidInvitationNotification(notificationId)
         && request.resource.data.recipientUid != request.auth.uid;
-      allow update: if isStudent()
+
+      allow update: if isSignedIn()
         && resource.data.recipientUid == request.auth.uid
         && request.resource.data.recipientUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
         && request.resource.data.isRead is bool;
+
       allow delete: if false;
     }
 
